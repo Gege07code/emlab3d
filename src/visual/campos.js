@@ -10,7 +10,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { GLSL_MAPAS, escalaLog, hexARgb } from './colores.js';
+import { glslMapas, escalaLog, hexARgb, fondoRgb } from './colores.js';
+import { tema, colorNum } from '../nucleo/tema.js';
+
+/** Mezcla un color [r,g,b] con el fondo del visor: f = 1 color pleno, f = 0 fondo. */
+const haciaFondo = (c, f, fondo) => [fondo[0] + (c[0] - fondo[0]) * f, fondo[1] + (c[1] - fondo[1]) * f, fondo[2] + (c[2] - fondo[2]) * f];
 
 /** Materiales de línea gruesa activos (necesitan conocer el tamaño del lienzo). */
 export const materialesLinea = new Set();
@@ -48,7 +52,8 @@ export class CampoFlechas {
     this.malla.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.malla.count = 0;
     this.malla.frustumCulled = false;
-    this.color = hexARgb(color);
+    this.color = hexARgb(colorNum(color));
+    this.fondo = tema.claro ? fondoRgb() : [0, 0, 0];
     this.mapa = mapa;
     this.grosor = grosor;
     this.malla.setColorAt(0, _c.setRGB(1, 1, 1));
@@ -80,8 +85,8 @@ export class CampoFlechas {
         const c = this.mapa(t);
         _c.setRGB(c[0], c[1], c[2]);
       } else {
-        const b = 0.18 + 0.82 * t;
-        _c.setRGB(this.color[0] * b, this.color[1] * b, this.color[2] * b);
+        const c = haciaFondo(this.color, 0.18 + 0.82 * t, this.fondo);
+        _c.setRGB(c[0], c[1], c[2]);
       }
       this.malla.setColorAt(k, _c);
       k++;
@@ -103,7 +108,7 @@ export class LineasCampo extends THREE.Group {
     this.lineas.frustumCulled = false;
     this.add(this.lineas);
     this.conPuntas = puntas;
-    this.colorPunta = colorPunta;
+    this.colorPunta = colorPunta == null ? null : colorNum(colorPunta);
     this.geoPunta = new THREE.ConeGeometry(0.06, 0.2, 12);
     this.geoPunta.translate(0, 0.0, 0);
     this.matPunta = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 });
@@ -172,7 +177,7 @@ const VERT_MAPA = /* glsl */`
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 
-const FRAG_MAPA = /* glsl */`
+const fragMapa = () => /* glsl */`
 uniform sampler2D uDatos;
 uniform int uTipo;        // 0: magnitud (inferno), 1: con signo (divergente), 2: magnitud (glaciar)
 uniform float uNiveles;   // número de isolíneas
@@ -180,7 +185,7 @@ uniform float uIso;       // intensidad de isolíneas
 uniform float uOpacidad;
 uniform float uColor;     // 1: mostrar mapa de color, 0: solo isolíneas
 varying vec2 vUv;
-${GLSL_MAPAS}
+${glslMapas()}
 void main(){
   float v = texture2D(uDatos, vUv).r;
   vec3 col; float a;
@@ -192,7 +197,9 @@ void main(){
   float x = v * uNiveles;
   float f = abs(fract(x - 0.5) - 0.5) / max(fwidth(x), 1e-4);
   float linea = (1.0 - clamp(f - 0.3, 0.0, 1.0)) * uIso;
-  vec3 colLinea = uTipo == 1 ? (v > 0.0 ? vec3(1.0, 0.82, 0.78) : vec3(0.8, 0.9, 1.0)) : vec3(1.0);
+  vec3 colLinea = ${tema.claro
+    ? 'uTipo == 1 ? (v > 0.0 ? vec3(0.55, 0.08, 0.1) : vec3(0.05, 0.2, 0.55)) : vec3(0.2, 0.24, 0.3)'
+    : 'uTipo == 1 ? (v > 0.0 ? vec3(1.0, 0.82, 0.78) : vec3(0.8, 0.9, 1.0)) : vec3(1.0)'};
   col = mix(col, colLinea, linea * 0.85);
   a = max(a, linea * 0.9);
   // borde suave del plano
@@ -208,7 +215,7 @@ export class MapaPlano extends THREE.Mesh {
     textura.magFilter = THREE.LinearFilter;
     textura.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({
-      vertexShader: VERT_MAPA, fragmentShader: FRAG_MAPA,
+      vertexShader: VERT_MAPA, fragmentShader: fragMapa(),
       uniforms: {
         uDatos: { value: textura }, uTipo: { value: tipo }, uNiveles: { value: niveles },
         uIso: { value: 1 }, uOpacidad: { value: opacidad }, uColor: { value: 1 },
@@ -252,6 +259,7 @@ void main(){
   gl_PointSize = tam * uEscala / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
+// Fondo oscuro: puntos luminosos que se suman (brillo). Fondo claro: puntos opacos con borde suave.
 const FRAG_PUNTOS = /* glsl */`
 varying vec3 vColor;
 void main(){
@@ -261,13 +269,22 @@ void main(){
   a = a * a;
   gl_FragColor = vec4(vColor * (0.6 + 0.8 * a), a);
 }`;
+const FRAG_PUNTOS_CLARO = /* glsl */`
+varying vec3 vColor;
+void main(){
+  float d = length(gl_PointCoord - 0.5);
+  float a = 1.0 - smoothstep(0.28, 0.5, d);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vColor, a);
+}`;
 
-/** Material de puntos luminosos (aditivo). */
+/** Material de puntos: aditivo en el tema oscuro, normal en el claro. */
 export function materialPuntos(escala = 300) {
+  const claro = tema.claro;
   return new THREE.ShaderMaterial({
-    vertexShader: VERT_PUNTOS, fragmentShader: FRAG_PUNTOS,
-    uniforms: { uEscala: { value: escala } },
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: VERT_PUNTOS, fragmentShader: claro ? FRAG_PUNTOS_CLARO : FRAG_PUNTOS,
+    uniforms: { uEscala: { value: claro ? escala * 0.55 : escala } },
+    transparent: true, depthWrite: false, blending: claro ? THREE.NormalBlending : THREE.AdditiveBlending,
   });
 }
 
@@ -282,6 +299,7 @@ export class FlujoParticulas extends THREE.Points {
     this.frustumCulled = false;
     this.caminos = [];
     this.part = [];
+    this.fondo = tema.claro ? fondoRgb() : [0, 0, 0];
     geo.setDrawRange(0, 0);
   }
 
@@ -333,7 +351,8 @@ export class FlujoParticulas extends THREE.Points {
       // desvanecer cerca de los extremos de líneas abiertas
       let fade = 1;
       if (!cam.cerrada) fade = Math.min(1, pa.s / 0.4, (cam.largo - pa.s) / 0.4);
-      col[k * 3] = c[0] * fade; col[k * 3 + 1] = c[1] * fade; col[k * 3 + 2] = c[2] * fade;
+      const fo = this.fondo;
+      col[k * 3] = fo[0] + (c[0] - fo[0]) * fade; col[k * 3 + 1] = fo[1] + (c[1] - fo[1]) * fade; col[k * 3 + 2] = fo[2] + (c[2] - fo[2]) * fade;
       // velocidad proporcional a la intensidad del campo (más rápido donde el campo es fuerte)
       pa.s += dt * velocidad * pa.f * (0.25 + 1.5 * t);
       if (pa.s >= cam.largo) pa.s = cam.cerrada ? pa.s - cam.largo : 0;
@@ -352,9 +371,10 @@ export class Estela extends THREE.Line {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
-    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: tema.claro ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false });
     super(geo, mat);
-    this.max = max; this.n = 0; this.rgb = hexARgb(color);
+    this.max = max; this.n = 0; this.rgb = hexARgb(colorNum(color));
+    this.fondo = tema.claro ? fondoRgb() : [0, 0, 0];
     this.frustumCulled = false;
     geo.setDrawRange(0, 0);
   }
@@ -366,8 +386,8 @@ export class Estela extends THREE.Line {
     this.n++;
     const col = this.geometry.attributes.color.array;
     for (let i = 0; i < this.n; i++) {
-      const f = (i / this.n) ** 1.5;
-      col[i * 3] = this.rgb[0] * f; col[i * 3 + 1] = this.rgb[1] * f; col[i * 3 + 2] = this.rgb[2] * f;
+      const f = (i / this.n) ** 1.5, fo = this.fondo, c = this.rgb;
+      col[i * 3] = fo[0] + (c[0] - fo[0]) * f; col[i * 3 + 1] = fo[1] + (c[1] - fo[1]) * f; col[i * 3 + 2] = fo[2] + (c[2] - fo[2]) * f;
     }
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.color.needsUpdate = true;

@@ -1,6 +1,7 @@
 // Gráficas 2D en canvas, ligeras y nítidas (alta densidad de píxeles), con ejes "bonitos".
 
 import { fmt } from './formato.js';
+import { tema } from './tema.js';
 
 function pasoBonito(rango, objetivo = 5) {
   const crudo = rango / objetivo;
@@ -38,16 +39,16 @@ export class Grafica {
 
   /** datos: arreglo de [x, y]. estilo: 'linea' | 'puntos' | 'discontinua' | 'area' */
   serie(nombre, datos, { color = '#e6edf5', estilo = 'linea', ancho = 2 } = {}) {
-    this.series.set(nombre, { datos, color, estilo, ancho });
+    this.series.set(nombre, { datos, color: tema.color(color), estilo, ancho });
     this.pedirDibujo();
     return this;
   }
   quitarSerie(nombre) { this.series.delete(nombre); this.pedirDibujo(); }
   limpiar() { this.series.clear(); this.marcas = []; this.lineasH = []; this.pedirDibujo(); }
   /** Línea vertical de referencia (por ejemplo, la posición actual). */
-  marcaX(x, color = '#5eead4', texto = '') { this.marcas = [{ x, color, texto }]; this.pedirDibujo(); }
+  marcaX(x, color = '#5eead4', texto = '') { this.marcas = [{ x, color: tema.color(color), texto }]; this.pedirDibujo(); }
   /** Línea horizontal de referencia (por ejemplo, un umbral). */
-  lineaY(y, color = '#f87171', texto = '') { this.lineasH = [{ y, color, texto }]; this.pedirDibujo(); }
+  lineaY(y, color = '#f87171', texto = '') { this.lineasH = [{ y, color: tema.color(color), texto }]; this.pedirDibujo(); }
   fijarRango(x, y) { if (x) this.op.x = x; if (y) this.op.y = y; this.pedirDibujo(); }
 
   pedirDibujo() {
@@ -104,10 +105,13 @@ export class Grafica {
     const Y = (y) => arr + (1 - (y - y0) / (y1 - y0)) * ph;
 
     // cuadrícula y ejes
-    g.font = '11px "JetBrains Mono", ui-monospace, monospace';
+    const cTexto = tema.css('--tinta-3') || '#737e8c', cEtiq = tema.css('--tinta-2') || '#475263';
+    const cRejilla = tema.css('--borde') || '#d3d8df', cCero = tema.css('--borde-2') || '#b9c0ca';
+    const fuente = tema.css('--sans') || 'system-ui, sans-serif';
+    g.font = `11px ${fuente}`;
     g.textBaseline = 'middle';
-    g.strokeStyle = 'rgba(148,163,184,0.12)';
-    g.fillStyle = '#8796a8';
+    g.strokeStyle = cRejilla;
+    g.fillStyle = cTexto;
     g.lineWidth = 1;
     const px = pasoBonito(x1 - x0, Math.max(2, Math.floor(pw / 70)));
     const py = pasoBonito(y1 - y0, Math.max(2, Math.floor(ph / 34)));
@@ -122,12 +126,12 @@ export class Grafica {
       g.fillText(fmt(Math.abs(y) < py * 1e-6 ? 0 : y / fy, 3), izq - 6, Y(y));
     }
     if (y0 < 0 && y1 > 0) {
-      g.strokeStyle = 'rgba(203,213,225,0.35)';
+      g.strokeStyle = cCero;
       g.beginPath(); g.moveTo(izq, Y(0)); g.lineTo(izq + pw, Y(0)); g.stroke();
     }
     // etiquetas de ejes
-    g.fillStyle = '#a8b4c4';
-    g.font = '11px Inter, system-ui, sans-serif';
+    g.fillStyle = cEtiq;
+    g.font = `11px ${fuente}`;
     if (this.op.ejeX?.etiqueta) { g.textAlign = 'right'; g.fillText(this.op.ejeX.etiqueta, izq + pw, h - 6); }
     if (this.op.ejeY?.etiqueta) { g.textAlign = 'left'; g.fillText(this.op.ejeY.unidad !== undefined ? `${this.op.ejeY.etiqueta} [${prefY}${this.op.ejeY.unidad}]` : this.op.ejeY.etiqueta, izq + 4, arr + 7); }
 

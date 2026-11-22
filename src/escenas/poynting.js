@@ -9,6 +9,7 @@ import { crearTubo, materiales, crearEtiqueta, crearHalo } from '../visual/objet
 import { SerieTiempo } from '../nucleo/grafica.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
 import { textoTiempo } from './comun.js';
+import { PALETA, hexARgb, fondoRgb, desvanecer } from '../visual/colores.js';
 
 const CM = 0.01;
 const MATERIALES = {
@@ -69,6 +70,7 @@ export default {
     puntos.frustumCulled = false;
     raiz.add(puntos);
     const part = [...Array(NP)].map(() => ({ r: 0, th: 0, z: 0, v: 0, vivo: false }));
+    const colorS = hexARgb(PALETA.S), fondo = fondoRgb();
     const etI = crearEtiqueta('', 'tenue');
     raiz.add(etI);
 
@@ -175,7 +177,7 @@ export default {
           }
           const vis = p.vivo ? Math.min(1, (p.r - c.a) / 0.6) * Math.min(1, (c.a + 6 - p.r) / 1.5) : 0;
           pos[k * 3] = p.r * Math.cos(p.th); pos[k * 3 + 1] = p.r * Math.sin(p.th); pos[k * 3 + 2] = p.z;
-          col[k * 3] = 1 * vis; col[k * 3 + 1] = 0.78 * vis; col[k * 3 + 2] = 0.2 * vis;
+          desvanecer(col, k, colorS, vis, fondo);
         }
         geoP.attributes.position.needsUpdate = true; geoP.attributes.color.needsUpdate = true;
 

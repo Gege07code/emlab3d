@@ -15,3 +15,28 @@ export const ICONOS = {
   tms: s('<path d="M7 21v-3.5C4.6 16 3.5 13.6 3.5 11 3.5 6.3 7.3 3 12 3s8.5 3.3 8.5 8c0 1.4-.3 2.4-.8 3.3l1.3 2.2h-2v2.5h-3V21"/><circle cx="9" cy="2.8" r="1.8"/><circle cx="15" cy="2.8" r="1.8"/><path d="M10 10.5c1 1 3 1 4 0" opacity=".6"/>'),
   ejercicio: s('<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h5"/>'),
 };
+
+// Íconos de herramientas (20×20, trazo fino, estilo de software técnico).
+const h = (d) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+export const HERR = {
+  play: h('<path d="M6 4.5v11l9-5.5z" fill="currentColor" stroke="none"/>'),
+  pausa: h('<path d="M6.5 4.5v11M13.5 4.5v11" stroke-width="2.2"/>'),
+  reiniciar: h('<path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5v3h3"/>'),
+  paso: h('<path d="M5 4.5v11l7-5.5z" fill="currentColor" stroke="none"/><path d="M15 4.5v11" stroke-width="2"/>'),
+  iso: h('<path d="M10 2.8 16.5 6.5v7L10 17.2 3.5 13.5v-7z"/><path d="M10 10v7.2M10 10l6.5-3.5M10 10 3.5 6.5"/>'),
+  frente: h('<rect x="4" y="4" width="12" height="12"/><path d="M4 16 2.5 17.5M16 16l1.5 1.5" opacity=".5"/>'),
+  arriba: h('<rect x="4" y="4" width="12" height="12"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/>'),
+  lado: h('<path d="M6 4h10v12H6z"/><path d="M6 4 3 6v12l3-2" opacity=".5"/>'),
+  centrar: h('<circle cx="10" cy="10" r="2.2"/><path d="M10 2.5v3.5M10 14v3.5M2.5 10H6M14 10h3.5"/>'),
+  orto: h('<path d="M3 6h10v10H3zM7 2h10v10"/><path d="M3 6l4-4M13 6l4-4M13 16l4-4"/>'),
+  pantalla: h('<path d="M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5"/>'),
+  captura: h('<path d="M3 6.5h3l1.5-2h5l1.5 2h3v9H3z"/><circle cx="10" cy="11" r="2.8"/>'),
+  csv: h('<path d="M5 2.5h7l3 3v12H5z"/><path d="M12 2.5v3h3M7.5 10h5M7.5 13h5M10 8.5v6"/>'),
+  sol: h('<circle cx="10" cy="10" r="3.2"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/>'),
+  luna: h('<path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z"/>'),
+  ayuda: h('<circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3 2.2c-.6.2-.8.6-.8 1.2v.6"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/>'),
+  menu: h('<path d="M3 5.5h14M3 10h14M3 14.5h14"/>'),
+  presentacion: h('<rect x="2.5" y="3.5" width="15" height="10"/><path d="M10 13.5v3M6.5 17h7"/>'),
+  flecha: h('<path d="M7.5 5 12.5 10l-5 5"/>'),
+};

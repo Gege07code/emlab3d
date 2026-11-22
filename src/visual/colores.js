@@ -1,16 +1,37 @@
-// Paleta del laboratorio y mapas de color (CPU y GLSL).
+// Paleta del laboratorio y mapas de color (CPU y GLSL). Cada mapa tiene una versión para fondo
+// oscuro y otra para fondo claro: en el tema claro los valores débiles se acercan al fondo
+// (casi blanco) y los fuertes son oscuros y saturados; en el oscuro es al revés.
+
+import { tema, colorNum } from '../nucleo/tema.js';
 
 export const PALETA = {
-  E: 0xff7a45,        // campo eléctrico (coral)
-  B: 0x38bdf8,        // campo magnético (celeste)
-  S: 0xfbbf24,        // vector de Poynting / energía (oro)
-  pos: 0xff4d5e,      // carga positiva
-  neg: 0x4d8bff,      // carga negativa
+  get E() { return colorNum(0xff7a45); },      // campo eléctrico
+  get B() { return colorNum(0x38bdf8); },      // campo magnético
+  get S() { return colorNum(0xfbbf24); },      // vector de Poynting / energía
+  get pos() { return colorNum(0xff4d5e); },    // carga positiva
+  get neg() { return colorNum(0x4d8bff); },    // carga negativa
   cobre: 0xc87533,
   hierro: 0x8b96a5,
-  acento: 0x5eead4,
-  tenue: 0x334155,
+  get acento() { return colorNum(0x5eead4); },
+  get tenue() { return tema.claro ? 0xb9c0ca : 0x334155; },
 };
+
+/**
+ * Escribe en `destino[k*3..]` el color `c` desvanecido hacia el fondo `fondo` (f = 1 pleno, 0 fondo).
+ * En el tema oscuro el fondo es negro, así que equivale a multiplicar el color por f.
+ */
+export function desvanecer(destino, k, c, f, fondo) {
+  destino[k * 3] = fondo[0] + (c[0] - fondo[0]) * f;
+  destino[k * 3 + 1] = fondo[1] + (c[1] - fondo[1]) * f;
+  destino[k * 3 + 2] = fondo[2] + (c[2] - fondo[2]) * f;
+}
+
+/** Color de fondo del visor como [r, g, b] en 0..1 (para desvanecer hacia el fondo). */
+export function fondoRgb() {
+  const c = tema.css('--visor') || (tema.claro ? '#f3f5f8' : '#1c1f24');
+  const n = parseInt(c.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -37,9 +58,20 @@ const GLACIAR = [
   [0.0, 0.02, 0.06], [0.03, 0.16, 0.35], [0.05, 0.42, 0.66], [0.22, 0.74, 0.97], [0.85, 0.97, 1.0],
 ];
 
-export const mapaCalor = (t) => rampa(INFERNO, t);
-export const mapaDivergente = (t) => rampa(DIVERGENTE, (t + 1) / 2); // t ∈ [−1, 1]
-export const mapaGlaciar = (t) => rampa(GLACIAR, t);
+// Versiones para fondo claro
+const CALOR_CLARO = [
+  [1.0, 0.98, 0.88], [0.99, 0.86, 0.5], [0.96, 0.58, 0.2], [0.82, 0.25, 0.12], [0.55, 0.06, 0.18], [0.27, 0.02, 0.22],
+];
+const DIVERGENTE_CLARO = [
+  [0.06, 0.24, 0.66], [0.45, 0.63, 0.92], [0.97, 0.97, 0.98], [0.94, 0.52, 0.46], [0.66, 0.08, 0.12],
+];
+const GLACIAR_CLARO = [
+  [0.96, 0.98, 1.0], [0.72, 0.86, 0.97], [0.33, 0.62, 0.9], [0.09, 0.34, 0.7], [0.02, 0.13, 0.38],
+];
+
+export const mapaCalor = (t) => rampa(tema.claro ? CALOR_CLARO : INFERNO, t);
+export const mapaDivergente = (t) => rampa(tema.claro ? DIVERGENTE_CLARO : DIVERGENTE, (t + 1) / 2); // t ∈ [−1, 1]
+export const mapaGlaciar = (t) => rampa(tema.claro ? GLACIAR_CLARO : GLACIAR, t);
 
 /** Convierte un color hexadecimal a [r, g, b] en 0..1. */
 export const hexARgb = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -67,5 +99,9 @@ function glslRampa(nombre, paradas) {
   return s + `  return ${c[n]};\n}\n`;
 }
 
-export const GLSL_MAPAS =
-  glslRampa('inferno', INFERNO) + glslRampa('divergente01', DIVERGENTE) + glslRampa('glaciar', GLACIAR);
+/** Funciones GLSL de los mapas de color para el tema actual (se leen al crear cada material). */
+export function glslMapas() {
+  return tema.claro
+    ? glslRampa('inferno', CALOR_CLARO) + glslRampa('divergente01', DIVERGENTE_CLARO) + glslRampa('glaciar', GLACIAR_CLARO)
+    : glslRampa('inferno', INFERNO) + glslRampa('divergente01', DIVERGENTE) + glslRampa('glaciar', GLACIAR);
+}

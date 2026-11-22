@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { PALETA } from './colores.js';
+import { tema, colorNum } from '../nucleo/tema.js';
 
 let _halo = null;
 /** Textura de halo radial (resplandor) generada en un canvas. */
@@ -42,11 +43,12 @@ function texturaSigno(signo) {
   return t;
 }
 
-/** Resplandor aditivo (sprite) de un color. */
+/** Resplandor (sprite) de un color: aditivo en el tema oscuro, sombra tenue en el claro. */
 export function crearHalo(color, tam = 1, opacidad = 0.8) {
+  const claro = tema.claro;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texturaHalo(), color, transparent: true, opacity: opacidad,
-    blending: THREE.AdditiveBlending, depthWrite: false,
+    map: texturaHalo(), color: colorNum(color), transparent: true, opacity: claro ? opacidad * 0.22 : opacidad,
+    blending: claro ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false,
   }));
   s.scale.setScalar(tam);
   return s;
@@ -82,7 +84,7 @@ export class CargaVisual extends THREE.Group {
   }
   set seleccionada(v) {
     this.mat.emissiveIntensity = v ? 1.1 : 0.55;
-    this.halo.material.opacity = v ? 0.95 : 0.55;
+    this.halo.material.opacity = (v ? 0.95 : 0.55) * (tema.claro ? 0.4 : 1);
   }
   dispose() { this.geo.dispose(); this.mat.dispose(); this.halo.material.dispose(); this.signo.material.dispose(); }
 }
@@ -91,6 +93,7 @@ export class CargaVisual extends THREE.Group {
 export class Flecha extends THREE.Group {
   constructor(color = 0xffffff, grosor = 1) {
     super();
+    color = colorNum(color);
     this.g = grosor;
     this.mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1, emissive: color, emissiveIntensity: 0.35 });
     this.geoAsta = new THREE.CylinderGeometry(0.035 * grosor, 0.035 * grosor, 1, 12);
@@ -130,7 +133,10 @@ export const materiales = {
   vidrio: (color = 0x88aaff, op = 0.12) => new THREE.MeshPhysicalMaterial({
     color, transparent: true, opacity: op, roughness: 0.1, metalness: 0, depthWrite: false, side: THREE.DoubleSide,
   }),
-  brillo: (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+  brillo: (color) => new THREE.MeshBasicMaterial({
+    color: colorNum(color), transparent: true, opacity: 0.9, depthWrite: false,
+    blending: tema.claro ? THREE.NormalBlending : THREE.AdditiveBlending,
+  }),
 };
 
 /** Etiqueta HTML anclada a un punto 3D (se mantiene nítida a cualquier zoom). */

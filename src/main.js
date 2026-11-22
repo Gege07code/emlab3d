@@ -1,101 +1,254 @@
-// Punto de entrada: arma la navegación, la portada y enruta a cada escena.
+// Punto de entrada: menús, árbol de escenas, página de inicio, ayuda y rutas (#escena, #ej-p1-3).
 
 import './vendor/fuentes.css';
 import './vendor/katex.css';
 import './estilos.css';
 import { App } from './nucleo/app.js';
+import { tema } from './nucleo/tema.js';
 import { ESCENAS, GRUPOS, EJERCICIOS } from './escenas/indice.js';
-import { ICONOS } from './nucleo/iconos.js';
+import { ICONOS, HERR } from './nucleo/iconos.js';
 import { formula } from './nucleo/ui.js';
 
 const $ = (s) => document.querySelector(s);
+const escenasVisibles = ESCENAS.filter((e) => e.id !== 'inicio');
+const ejercicios = EJERCICIOS.filter((e) => ESCENAS.some((s) => s.id === e.escena));
+const rutaEj = (e) => `ej-${e.id.toLowerCase()}`;
+/** «Práctica 1 · Ej. 3: esfera con …» → «esfera con …» */
+const tituloCortoEj = (e) => e.titulo.split(': ').slice(1).join(': ') || e.titulo;
+const origenEj = (e) => e.titulo.split(': ')[0];
 
-// ── Navegación lateral ───────────────────────────────────
-function construirNav() {
-  let h = `<div class="nav-grupo"><a href="#inicio" data-id="inicio">${ICONOS.inicio}<span>Inicio</span></a></div>`;
-  for (const g of GRUPOS) {
-    const items = ESCENAS.filter((e) => e.grupo === g.id);
-    if (!items.length) continue;
-    h += `<div class="nav-grupo"><h3>${g.titulo}</h3>`;
-    for (const e of items) {
-      h += `<a href="#${e.id}" data-id="${e.id}">${ICONOS[e.icono ?? e.id] ?? ''}<span>${e.corto}<small>${e.subtitulo}</small></span></a>`;
+const INTEGRANTES = [
+  'Chungara Yucra Jorge Luis',
+  'Martínez Fernández Luis David',
+  'Salgueiro Rocabado Marcelo Agustín',
+  'Inca Tolaba Rodrigo Nelson',
+];
+
+const ATAJOS = [
+  ['Espacio', 'Pausar o continuar la simulación'],
+  ['R', 'Reiniciar la escena'],
+  ['I · F · A · L', 'Vista isométrica, frontal (xz), superior (xy) y lateral (yz)'],
+  ['C', 'Volver a la vista inicial de la escena'],
+  ['G', 'Guardar la vista 3D como imagen PNG'],
+  ['T', 'Cambiar entre tema claro y oscuro'],
+  ['F1', 'Abrir esta ayuda'],
+  ['Esc', 'Cerrar menús y diálogos'],
+];
+
+// ── Menús ────────────────────────────────────────────────
+function construirMenus() {
+  const item = (texto, { href, accion, atajo, marcado } = {}) => href
+    ? `<a class="m-item" role="menuitem" href="${href}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</a>`
+    : `<button class="m-item${marcado ? ' marcado' : ''}" role="menuitem" data-accion="${accion}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</button>`;
+  const sep = '<div class="m-sep"></div>';
+  const escenas = GRUPOS.map((g) => {
+    const items = escenasVisibles.filter((e) => e.grupo === g.id);
+    return items.length ? `<div class="m-tit">${g.titulo}</div>${items.map((e) => item(e.corto, { href: `#${e.id}` })).join('')}` : '';
+  }).join('');
+  const menus = [
+    ['Archivo', [
+      item('Página de inicio', { href: '#inicio' }),
+      sep,
+      item('Guardar imagen de la vista', { accion: 'captura', atajo: 'G' }),
+    ].join('')],
+    ['Ver', [
+      item('Vista isométrica', { accion: 'iso', atajo: 'I' }),
+      item('Vista frontal (xz)', { accion: 'frente', atajo: 'F' }),
+      item('Vista superior (xy)', { accion: 'arriba', atajo: 'A' }),
+      item('Vista lateral (yz)', { accion: 'lado', atajo: 'L' }),
+      item('Vista inicial', { accion: 'centrar', atajo: 'C' }),
+      sep,
+      item('Tema claro', { accion: 'tema-claro', marcado: tema.claro }),
+      item('Tema oscuro', { accion: 'tema-oscuro', marcado: !tema.claro, atajo: 'T' }),
+      sep,
+      item('Vista 3D a pantalla completa', { accion: 'pantalla' }),
+    ].join('')],
+    ['Simulación', [
+      item('Pausar / continuar', { accion: 'pausa', atajo: 'Espacio' }),
+      item('Reiniciar la escena', { accion: 'reiniciar', atajo: 'R' }),
+    ].join('')],
+    ['Escenas', escenas],
+    ['Ejercicios', ejercicios.map((e) => item(`<code style="font:600 12px var(--mono);min-width:52px">${e.id}</code>${tituloCortoEj(e)}`, { href: `#${rutaEj(e)}` })).join(''), 'm-movil'],
+    ['Ayuda', [
+      item('Atajos de teclado', { accion: 'ayuda', atajo: 'F1' }),
+      item('Acerca de EMLab 3D', { accion: 'acerca' }),
+    ].join(''), 'm-movil'],
+  ];
+  $('.menus').innerHTML = menus.map(([t, h, clase = '']) =>
+    `<div class="m-raiz ${clase}"><button class="m-btn" aria-haspopup="true" aria-expanded="false">${t}</button><div class="m-lista" role="menu">${h}</div></div>`).join('');
+
+  const cerrar = () => document.querySelectorAll('.m-raiz.abierto').forEach((m) => {
+    m.classList.remove('abierto'); m.querySelector('.m-btn').setAttribute('aria-expanded', 'false');
+  });
+  const abrir = (m) => { cerrar(); m.classList.add('abierto'); m.querySelector('.m-btn').setAttribute('aria-expanded', 'true'); };
+  $('.menus').addEventListener('click', (e) => {
+    const btn = e.target.closest('.m-btn');
+    if (btn) {
+      const m = btn.parentElement;
+      if (m.classList.contains('abierto')) cerrar(); else abrir(m);
+      return;
     }
-    h += '</div>';
-  }
-  const ej = EJERCICIOS.filter((e) => ESCENAS.some((s) => s.id === e.escena));
-  if (ej.length) {
-    h += `<div class="nav-grupo"><h3>Ejercicios del semestre</h3><div class="ej">`;
-    h += ej.map((e) => `<a href="#ej-${e.id.toLowerCase()}" data-id="ej-${e.id.toLowerCase()}" title="${e.titulo}">${e.id}</a>`).join('');
-    h += '</div></div>';
-  }
-  $('.nav').innerHTML = h;
+    const it = e.target.closest('.m-item');
+    if (!it) return;
+    cerrar();
+    if (it.dataset.accion) ejecutar(it.dataset.accion);
+  });
+  $('.menus').addEventListener('mouseover', (e) => {
+    const m = e.target.closest('.m-raiz');
+    if (m && document.querySelector('.m-raiz.abierto') && !m.classList.contains('abierto')) abrir(m);
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menus')) cerrar(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cerrar(); cerrarDialogo(); } });
 }
 
-// ── Portada ──────────────────────────────────────────────
-function construirPortada() {
-  const ecs = [
-    '\\nabla\\cdot\\vec E=\\dfrac{\\rho}{\\varepsilon_0}',
-    '\\nabla\\cdot\\vec B=0',
-    '\\nabla\\times\\vec E=-\\dfrac{\\partial\\vec B}{\\partial t}',
-    '\\nabla\\times\\vec B=\\mu_0\\vec J+\\mu_0\\varepsilon_0\\dfrac{\\partial\\vec E}{\\partial t}',
-  ];
-  const tarjetas = ESCENAS.filter((e) => e.id !== 'inicio').map((e) => {
-    const ej = EJERCICIOS.filter((x) => x.escena === e.id).map((x) => `<span class="chip">${x.id}</span>`).join('');
-    return `<a class="tarjeta" href="#${e.id}">${ICONOS[e.icono ?? e.id] ?? ''}<b>${e.titulo}</b><span class="tt">${e.tema}</span><p>${e.resumen}</p><div class="chips">${ej}</div></a>`;
-  }).join('');
-  $('#portada').innerHTML = `
-    <section class="portada-hero">
-      <p class="sobre">Proyecto final · ELT 220 Electromagnetismo · USFX</p>
-      <h2>Laboratorio virtual de electromagnetismo en 3D</h2>
-      <p class="lead">Cada escena resuelve en tiempo real las leyes del curso (Coulomb, Gauss, Biot–Savart, Faraday y Poynting) y compara su resultado numérico con la solución analítica del cuaderno.</p>
-      <div class="ecuaciones">${ecs.map((x) => `<span>${formula(x, false)}</span>`).join('')}</div>
-      <div class="cta"><a class="btn-prim" href="#${ESCENAS.find((e) => e.id !== 'inicio')?.id}">Entrar al laboratorio</a><a class="btn-sec" href="#escenas">Ver todas las escenas</a></div>
-    </section>
-    <section class="portada-cuerpo">
-      <h3 id="escenas">Escenas</h3>
-      <div class="tarjetas">${tarjetas}</div>
-      <div class="creditos">
-        <div><b>Universidad</b>Universidad Mayor, Real y Pontificia de San Francisco Xavier de Chuquisaca</div>
-        <div><b>Asignatura</b>ELT 220 Electromagnetismo · Gestión 2/2026</div>
-        <div><b>Docente</b>Ing. Alberto Flores Burgos</div>
-        <div><b>Integrantes</b>Chungara Yucra Jorge Luis<br>Martínez Fernández Luis David<br>Salgueiro Rocabado Marcelo Agustín<br>Inca Tolaba Rodrigo Nelson</div>
-      </div>
-    </section>`;
-  $('#portada').querySelector('a[href="#escenas"]').addEventListener('click', (e) => {
-    e.preventDefault();
-    $('#escenas').scrollIntoView({ behavior: 'smooth' });
+function ejecutar(accion) {
+  if (accion === 'tema-claro') tema.fijar('claro');
+  else if (accion === 'tema-oscuro') tema.fijar('oscuro');
+  else if (accion === 'ayuda') abrirDialogo('ayuda');
+  else if (accion === 'acerca') abrirDialogo('acerca');
+  else if (accion === 'pausa') app.alternarPausa();
+  else if (accion === 'reiniciar') app.recargar();
+  else if (accion === 'centrar') app.centrar();
+  else if (accion === 'captura') app.capturar();
+  else if (accion === 'pantalla') app.pantallaCompleta();
+  else app.vista(accion);
+}
+
+// ── Árbol de escenas ─────────────────────────────────────
+function construirArbol() {
+  let h = `<div class="a-tit">Modelo</div><a class="a-item" href="#inicio" data-id="inicio" style="padding-left:12px">${ICONOS.inicio}Página de inicio</a>`;
+  for (const g of GRUPOS) {
+    const items = escenasVisibles.filter((e) => e.grupo === g.id);
+    if (!items.length) continue;
+    h += `<details class="a-grupo" open><summary>${g.titulo}</summary>`;
+    h += items.map((e) => `<a class="a-item" href="#${e.id}" data-id="${e.id}" title="${e.titulo}">${ICONOS[e.icono ?? e.id] ?? ''}${e.corto}</a>`).join('');
+    h += '</details>';
+  }
+  h += `<div class="a-sep"></div><div class="a-tit">Ejercicios del semestre</div>`;
+  h += ejercicios.map((e) => `<a class="a-item a-ej" href="#${rutaEj(e)}" data-id="${rutaEj(e)}" title="${e.titulo}"><code>${e.id}</code><span>${tituloCortoEj(e)}</span></a>`).join('');
+  $('.arbol').innerHTML = h;
+  $('.btn-arbol').innerHTML = HERR.menu;
+  $('.btn-arbol').addEventListener('click', () => {
+    const ab = document.body.classList.toggle('arbol-abierto');
+    $('.btn-arbol').setAttribute('aria-expanded', ab);
   });
 }
 
-construirNav();
-construirPortada();
+// ── Página de inicio ─────────────────────────────────────
+function construirInicio() {
+  const ecs = [
+    '\\nabla\\cdot\\vec D=\\rho_v',
+    '\\nabla\\cdot\\vec B=0',
+    '\\nabla\\times\\vec E=-\\dfrac{\\partial\\vec B}{\\partial t}',
+    '\\nabla\\times\\vec H=\\vec J+\\dfrac{\\partial\\vec D}{\\partial t}',
+  ];
+  const filasEscenas = escenasVisibles.map((e) => {
+    const ej = ejercicios.filter((x) => x.escena === e.id).map((x) => `<a href="#${rutaEj(x)}"><code>${x.id}</code></a>`).join(' ');
+    return `<tr><td class="t-ico">${ICONOS[e.icono ?? e.id] ?? ''}</td><td><a href="#${e.id}">${e.corto}</a><br><span>${e.subtitulo}</span></td><td class="t-tema">${e.tema}</td><td>${ej || '—'}</td></tr>`;
+  }).join('');
+  const filasEj = ejercicios.map((e) => {
+    const esc = ESCENAS.find((s) => s.id === e.escena);
+    return `<tr><td><a href="#${rutaEj(e)}"><code>${e.id}</code></a></td><td>${tituloCortoEj(e)}<br><span style="color:var(--tinta-3);font-size:12px">${origenEj(e)}</span></td><td class="t-tema">${esc?.corto ?? ''}</td></tr>`;
+  }).join('');
+  $('#portada').innerHTML = `
+    <div class="inicio">
+      <div class="i-caja">
+        <div class="i-cab">
+          <p class="i-sobre">Proyecto final · ELT 220 Electromagnetismo · USFX · Gestión 2/2026</p>
+          <h1>EMLab 3D · Laboratorio virtual de electromagnetismo</h1>
+          <p>Simulaciones tridimensionales de los temas del curso. Cada escena calcula los campos en unidades SI, muestra el cálculo con el formato del cuaderno y lo compara con una verificación numérica independiente. Los ejercicios de las prácticas y del parcial se cargan con sus datos.</p>
+          <div class="i-acciones"><a class="boton prim" href="#${escenasVisibles[0].id}">Abrir la primera escena</a><a class="boton" href="#${rutaEj(ejercicios[0])}">Ir a los ejercicios</a></div>
+        </div>
+        <div class="i-sec"><h2>Escenas (${escenasVisibles.length})</h2>
+          <table class="tabla"><thead><tr><th class="t-ico"></th><th>Escena</th><th class="t-tema">Tema del programa</th><th>Ejercicios</th></tr></thead><tbody>${filasEscenas}</tbody></table>
+        </div>
+        <div class="i-sec"><h2>Ejercicios del semestre (${ejercicios.length})</h2>
+          <table class="tabla"><thead><tr><th>Código</th><th>Ejercicio</th><th class="t-tema">Escena</th></tr></thead><tbody>${filasEj}</tbody></table>
+        </div>
+      </div>
+      <aside class="i-caja i-lado">
+        <div class="i-sec"><h2>Proyecto</h2><dl>
+          <div><dt>Universidad</dt><dd>Universidad Mayor, Real y Pontificia de San Francisco Xavier de Chuquisaca</dd></div>
+          <div><dt>Asignatura</dt><dd>ELT 220 Electromagnetismo</dd></div>
+          <div><dt>Docente</dt><dd>Ing. Alberto Flores Burgos</dd></div>
+          <div><dt>Integrantes</dt><dd>${INTEGRANTES.join('<br>')}</dd></div>
+        </dl></div>
+        <div class="i-sec"><h2>Ecuaciones de Maxwell</h2><div class="ecuaciones">${ecs.map((x) => `<div>${formula(x, false)}</div>`).join('')}</div></div>
+        <div class="i-sec"><h2>Uso</h2><p style="margin:0;color:var(--tinta-2)">Arrastra con el ratón para girar la vista, con el botón derecho para desplazarla y usa la rueda para acercarte. Las cargas y la sonda se arrastran directamente. <kbd>F1</kbd> muestra los atajos de teclado.</p></div>
+      </aside>
+    </div>`;
+}
+
+// ── Diálogos ─────────────────────────────────────────────
+function construirDialogo() {
+  const d = document.createElement('div');
+  d.className = 'dialogo';
+  d.innerHTML = '<div class="d-caja" role="dialog" aria-modal="true"><div class="d-cab"><span class="d-tit"></span><button aria-label="Cerrar">×</button></div><div class="d-cuerpo"></div></div>';
+  document.body.appendChild(d);
+  d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('.d-cab button')) cerrarDialogo(); });
+}
+function abrirDialogo(tipo) {
+  const d = $('.dialogo');
+  if (tipo === 'ayuda') {
+    d.querySelector('.d-tit').textContent = 'Atajos de teclado';
+    d.querySelector('.d-cuerpo').innerHTML = `<table class="tabla"><tbody>${ATAJOS.map(([k, t]) => `<tr><td style="width:120px">${k.split(' · ').map((x) => `<kbd>${x}</kbd>`).join(' ')}</td><td>${t}</td></tr>`).join('')}</tbody></table>
+      <p style="margin-top:12px">Ratón: arrastrar para girar, botón derecho para desplazar y rueda para acercar. Los valores de los parámetros se pueden escribir directamente (por ejemplo «44,9 kV»).</p>`;
+  } else {
+    d.querySelector('.d-tit').textContent = 'Acerca de EMLab 3D';
+    d.querySelector('.d-cuerpo').innerHTML = `<p><b>EMLab 3D</b> es el proyecto final de ELT 220 Electromagnetismo (USFX, gestión 2/2026), docente Ing. Alberto Flores Burgos.</p>
+      <p>Integrantes: ${INTEGRANTES.join(', ')}.</p>
+      <p>El motor físico está escrito en JavaScript en unidades SI y se prueba automáticamente contra las soluciones analíticas y los resultados del cuaderno del curso. La visualización usa Three.js (WebGL) y las fórmulas, KaTeX.</p>`;
+  }
+  d.classList.add('abierto');
+  d.querySelector('.d-cab button').focus();
+}
+function cerrarDialogo() { $('.dialogo')?.classList.remove('abierto'); }
+
+// ── Arranque ─────────────────────────────────────────────
+construirMenus();
+construirArbol();
+construirInicio();
+construirDialogo();
 
 const app = new App({
-  visor: $('#visor'), lienzo: $('#lienzo'), panel: $('#panel'), hud: $('#hud'), escenas: ESCENAS,
+  visor: $('#visor'), lienzo: $('#lienzo'), panel: $('#panel'), hud: $('#hud'),
+  herramientas: $('.herramientas'), estado: $('.estado'), escenas: ESCENAS,
 });
 window.emlab = app; // útil para depurar desde la consola
+
+app.alCargar = (def, opciones) => {
+  const grupo = GRUPOS.find((g) => g.id === def.grupo);
+  const ej = opciones.ejercicio;
+  $('.ruta').innerHTML = def.id === 'inicio' ? '' : `${grupo?.titulo ?? ''}${HERR.flecha}<b>${def.corto}</b>${ej ? `${HERR.flecha}<b>${ej}</b>` : ''}`;
+  $('.e-escena').textContent = def.id === 'inicio' ? '' : `${def.corto}${ej ? ` · ejercicio ${ej}` : ''}`;
+};
+
+tema.alCambiar(() => {
+  document.querySelectorAll('[data-accion="tema-claro"]').forEach((b) => b.classList.toggle('marcado', tema.claro));
+  document.querySelectorAll('[data-accion="tema-oscuro"]').forEach((b) => b.classList.toggle('marcado', !tema.claro));
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'F1') { e.preventDefault(); abrirDialogo('ayuda'); }
+});
 
 function enrutar() {
   let id = location.hash.replace('#', '') || 'inicio';
   let opciones = {};
+  const marcar = (clave) => document.querySelectorAll('.arbol .a-item').forEach((a) => a.classList.toggle('activa', a.dataset.id === clave));
   if (id.startsWith('ej-')) {
-    const ej = EJERCICIOS.find((e) => `ej-${e.id.toLowerCase()}` === id);
-    if (ej) { opciones = { ejercicio: ej.id, ...ej.opciones }; }
-    document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('activa', a.dataset.id === id));
+    const ej = EJERCICIOS.find((e) => rutaEj(e) === id);
+    if (ej) opciones = { ejercicio: ej.id, ...ej.opciones };
+    marcar(id);
     id = ej?.escena ?? 'inicio';
   } else {
     if (!ESCENAS.some((e) => e.id === id)) id = 'inicio';
-    document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('activa', a.dataset.id === id));
+    marcar(id);
   }
   document.body.classList.toggle('en-portada', id === 'inicio');
-  document.body.classList.remove('menu-abierto');
-  $('.btn-menu').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('arbol-abierto');
+  $('.btn-arbol').setAttribute('aria-expanded', 'false');
   requestAnimationFrame(() => { app.redimensionar(); app.cargar(id, opciones); });
 }
 window.addEventListener('hashchange', enrutar);
 enrutar();
-
-$('.btn-menu').addEventListener('click', () => {
-  const ab = document.body.classList.toggle('menu-abierto');
-  $('.btn-menu').setAttribute('aria-expanded', ab);
-});

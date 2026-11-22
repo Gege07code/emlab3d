@@ -13,6 +13,7 @@ import { Flecha, crearTubo, materiales, crearEtiqueta } from '../visual/objetos.
 import { escalaLog } from '../visual/colores.js';
 import { rampaB, crearSonda } from './comun.js';
 import { tex, texSI, fmt } from '../nucleo/formato.js';
+import { textoConFormulas } from '../nucleo/ui.js';
 
 const CM = 0.01;
 const LIM = 14;
@@ -116,14 +117,14 @@ export default {
       swS.el.hidden = f !== 'doshilos';
       lec.mostrar('F', f === 'doshilos');
       lec.mostrar('larmor', f === 'helmholtz' || f === 'solenoide');
-      notaF.innerHTML = {
+      notaF.innerHTML = textoConFormulas({
         hilo: 'Hilo de 60 cm (prácticamente infinito frente a la escena). Las líneas de B son circunferencias: ley de Ampère.',
         doshilos: 'Dos hilos paralelos al eje $z$. Con corrientes en el mismo sentido se atraen; en sentidos opuestos se repelen.',
         espira: 'Espira de 96 tramos en el plano $xy$. La corriente circula en sentido antihorario visto desde $+z$.',
         solenoide: 'Hélice real (no espiras ideales): se ve cómo el campo se escapa por los extremos.',
         helmholtz: 'Dos bobinas separadas una distancia igual a su radio: campo casi uniforme en el centro. Es el principio del imán de un resonador magnético (RMN).',
         antihelmholtz: 'Corrientes opuestas: B = 0 en el centro y crece linealmente. Así funcionan las bobinas de gradiente de la resonancia magnética.',
-      }[f];
+      }[f]);
     }
 
     function colocarSonda() {

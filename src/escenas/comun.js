@@ -2,19 +2,32 @@
 
 import * as THREE from 'three';
 import { crearHalo } from '../visual/objetos.js';
+import { tema, colorNum } from '../nucleo/tema.js';
 
 const mezcla = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const rampa3 = (c0, c1, c2) => (t) => (t < 0.5 ? mezcla(c0, c1, t * 2) : mezcla(c1, c2, (t - 0.5) * 2));
+/** Rampa que depende del tema: en fondo claro, débil = pálido y fuerte = oscuro saturado. */
+const segunTema = (oscura, clara) => (t) => (tema.claro ? clara(t) : oscura(t));
 
 /** Rampa de color del campo eléctrico (débil → fuerte). */
-export const rampaE = rampa3([0.32, 0.1, 0.07], [1.0, 0.45, 0.24], [1.0, 0.9, 0.72]);
+export const rampaE = segunTema(
+  rampa3([0.32, 0.1, 0.07], [1.0, 0.45, 0.24], [1.0, 0.9, 0.72]),
+  rampa3([0.97, 0.72, 0.6], [0.86, 0.3, 0.08], [0.48, 0.1, 0.02]),
+);
 /** Rampa de color del campo magnético. */
-export const rampaB = rampa3([0.05, 0.16, 0.3], [0.22, 0.72, 0.97], [0.86, 0.97, 1.0]);
+export const rampaB = segunTema(
+  rampa3([0.05, 0.16, 0.3], [0.22, 0.72, 0.97], [0.86, 0.97, 1.0]),
+  rampa3([0.62, 0.8, 0.96], [0.1, 0.45, 0.78], [0.02, 0.17, 0.42]),
+);
 /** Rampa de color de energía (Poynting). */
-export const rampaS = rampa3([0.3, 0.2, 0.02], [0.98, 0.75, 0.14], [1.0, 0.96, 0.78]);
+export const rampaS = segunTema(
+  rampa3([0.3, 0.2, 0.02], [0.98, 0.75, 0.14], [1.0, 0.96, 0.78]),
+  rampa3([0.96, 0.84, 0.55], [0.8, 0.52, 0.08], [0.45, 0.27, 0.02]),
+);
 
-/** Sonda de medición: esfera blanca pequeña con anillo y halo. */
+/** Sonda de medición: esfera pequeña con anillo y halo (blanca en fondo oscuro, casi negra en claro). */
 export function crearSonda(color = 0xffffff, radio = 0.18) {
+  color = colorNum(color);
   const g = new THREE.Group();
   const esfera = new THREE.Mesh(
     new THREE.SphereGeometry(radio, 24, 16),

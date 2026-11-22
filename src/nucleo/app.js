@@ -8,6 +8,16 @@ import { materialesLinea } from '../visual/campos.js';
 import { Panel } from './ui.js';
 import { Interaccion } from './interaccion.js';
 import { fmt } from './formato.js';
+import { HERR } from './iconos.js';
+import { tema } from './tema.js';
+
+/** Vistas estándar: dirección desde el objetivo hacia la cámara (z hacia arriba). */
+const VISTAS = {
+  iso: [0.55, -0.72, 0.42],
+  frente: [0, -1, 0.0001],
+  arriba: [0, -0.0001, 1],
+  lado: [1, 0, 0.0001],
+};
 
 /** Relación ancho/alto del visor para la que están pensadas las vistas iniciales de las escenas. */
 const ASPECTO_REFERENCIA = 0.95;
@@ -38,10 +48,12 @@ function spriteTexto(texto, color) {
 }
 
 export class App {
-  constructor({ visor, lienzo, panel, hud, escenas }) {
+  constructor({ visor, lienzo, panel, hud, herramientas, estado, escenas }) {
     this.visor = visor;
     this.contenedor = lienzo;
     this.hudEl = hud;
+    this.herrEl = herramientas;
+    this.estadoEl = estado;
     this.escenas = escenas;
     this.panel = new Panel(panel);
     this.pausado = false;
@@ -63,7 +75,7 @@ export class App {
     lienzo.appendChild(this.etiquetas.domElement);
 
     this.escena = new THREE.Scene();
-    this.escena.background = new THREE.Color(0x070b12);
+    this.escena.background = new THREE.Color(tema.css('--visor') || '#f3f5f8');
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.escena.environmentIntensity = 0.55;
@@ -89,7 +101,7 @@ export class App {
       new THREE.PlaneGeometry(1, 1),
       new THREE.ShaderMaterial({
         vertexShader: VERT_REJILLA, fragmentShader: FRAG_REJILLA, transparent: true, depthWrite: false,
-        uniforms: { uPaso: { value: 1 }, uRadio: { value: 14 }, uColor: { value: new THREE.Color(0x5b6b80) }, uOpacidad: { value: 1 } },
+        uniforms: { uPaso: { value: 1 }, uRadio: { value: 14 }, uColor: { value: new THREE.Color(tema.css('--rejilla') || '#8d99a8') }, uOpacidad: { value: 1 } },
         side: THREE.DoubleSide, extensions: { derivatives: true },
       }),
     );
@@ -121,11 +133,121 @@ export class App {
     this.ro.observe(lienzo);
     this.redimensionar();
     this.construirHud();
+    this.construirHerramientas();
+    this.construirEstado();
     this.renderer.setAnimationLoop(() => this.cuadro());
-    window.addEventListener('keydown', (e) => {
-      if (e.target.closest('input, select, textarea')) return;
-      if (e.code === 'Space') { e.preventDefault(); this.alternarPausa(); }
+    window.addEventListener('keydown', (e) => this.atajo(e));
+    tema.alCambiar(() => this.aplicarTema());
+  }
+
+  /** Atajos de teclado (la lista completa está en Ayuda → Atajos). */
+  atajo(e) {
+    if (e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.body.classList.contains('en-portada') && e.code !== 'KeyT' && e.code !== 'F1') return;
+    const acciones = {
+      Space: () => this.alternarPausa(),
+      KeyR: () => this.recargar(),
+      KeyC: () => this.centrar(),
+      KeyI: () => this.vista('iso'),
+      KeyF: () => this.vista('frente'),
+      KeyA: () => this.vista('arriba'),
+      KeyL: () => this.vista('lado'),
+      KeyT: () => tema.alternar(),
+      KeyG: () => this.capturar(),
+    };
+    const f = acciones[e.code];
+    if (f) { e.preventDefault(); f(); }
+  }
+
+  /** Cambia los colores del visor y recarga la escena para que sus materiales tomen el tema nuevo. */
+  aplicarTema() {
+    this.escena.background = new THREE.Color(tema.css('--visor'));
+    this.rejilla.material.uniforms.uColor.value.set(tema.css('--rejilla'));
+    const b = this.herrEl.querySelector('[data-a="tema"]');
+    if (b) { b.innerHTML = tema.claro ? HERR.luna : HERR.sol; b.title = tema.claro ? 'Tema oscuro (T)' : 'Tema claro (T)'; }
+    if (this.definicion) this.recargar();
+  }
+
+  construirHerramientas() {
+    const b = (a, icono, titulo, clase = 'solo-escena') => `<button class="hb ${clase}" data-a="${a}" title="${titulo}" aria-label="${titulo}">${icono}</button>`;
+    const sep = '<span class="hb-sep solo-escena"></span>';
+    this.herrEl.innerHTML = [
+      b('pausa', HERR.pausa, 'Pausar / continuar (barra espaciadora)'),
+      b('reiniciar', HERR.reiniciar, 'Reiniciar la escena (R)'),
+      sep,
+      b('iso', HERR.iso, 'Vista isométrica (I)'),
+      b('frente', HERR.frente, 'Vista frontal, plano xz (F)'),
+      b('arriba', HERR.arriba, 'Vista superior, plano xy (A)'),
+      b('lado', HERR.lado, 'Vista lateral, plano yz (L)'),
+      b('centrar', HERR.centrar, 'Vista inicial de la escena (C)'),
+      sep,
+      b('captura', HERR.captura, 'Guardar imagen PNG de la vista (G)'),
+      b('pantalla', HERR.pantalla, 'Vista 3D a pantalla completa'),
+      `<span class="hb-sep solo-escena"></span>`,
+      b('tema', tema.claro ? HERR.luna : HERR.sol, tema.claro ? 'Tema oscuro (T)' : 'Tema claro (T)', ''),
+      '<div class="ruta"></div>',
+    ].join('');
+    this.herrEl.addEventListener('click', (e) => {
+      const bt = e.target.closest('button[data-a]');
+      if (!bt) return;
+      const a = bt.dataset.a;
+      if (a === 'pausa') this.alternarPausa();
+      else if (a === 'reiniciar') this.recargar();
+      else if (a === 'centrar') this.centrar();
+      else if (a === 'captura') this.capturar();
+      else if (a === 'tema') tema.alternar();
+      else if (a === 'pantalla') this.pantallaCompleta();
+      else if (VISTAS[a]) this.vista(a);
     });
+  }
+
+  construirEstado() {
+    this.estadoEl.innerHTML = `
+      <span class="e-item e-corre"><i class="e-punto"></i><span>En ejecución</span></span>
+      <span class="e-item e-escena"></span>
+      <span class="e-item e-verif"></span>
+      <span class="e-item der e-unid">Unidades SI</span>
+      <span class="e-item der e-fps"></span>`;
+    this.panel.alVerificar((r) => {
+      const el = this.estadoEl.querySelector('.e-verif');
+      el.className = `e-item e-verif ${r ? (r.ok ? 'ok' : 'aviso') : ''}`;
+      el.textContent = r ? `Verificación numérica: error ${r.texto}` : '';
+    });
+  }
+
+  pantallaCompleta() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else this.visor.requestFullscreen?.().catch(() => {});
+  }
+
+  /** Mensaje breve sobre la vista 3D. */
+  aviso(txt) {
+    const el = this.hudEl.querySelector('.hud-aviso');
+    el.textContent = txt;
+    el.classList.add('visible');
+    clearTimeout(this._tAviso);
+    this._tAviso = setTimeout(() => el.classList.remove('visible'), 1800);
+  }
+
+  /** Guarda la vista 3D actual como PNG (sin las etiquetas HTML superpuestas). */
+  capturar() {
+    if (!this.definicion) return;
+    this.cuadro();
+    const url = this.renderer.domElement.toDataURL('image/png');
+    const a = document.createElement('a');
+    const fecha = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    a.download = `emlab3d_${this.definicion.id}_${fecha}.png`;
+    a.href = url;
+    a.click();
+    this.aviso('Imagen guardada');
+  }
+
+  /** Coloca la cámara en una vista estándar, a la misma distancia del objetivo. */
+  vista(nombre) {
+    const d = this.camara.position.distanceTo(this.controles.target);
+    const dir = new THREE.Vector3(...VISTAS[nombre]).normalize();
+    this.camara.position.copy(this.controles.target).addScaledVector(dir, d);
+    this.controles.update();
   }
 
   fijarRejilla({ paso = 1, radio = 14, visible = true, z = 0 } = {}) {
@@ -139,34 +261,14 @@ export class App {
   construirHud() {
     const h = this.hudEl;
     h.innerHTML = `
-      <div class="hud-tit"><div class="hud-tema"></div><h1 class="hud-nombre"></h1></div>
-      <div class="hud-barra" role="toolbar" aria-label="Controles de la simulación">
-        <button class="hb" data-a="pausa" title="Pausa / continuar (barra espaciadora)" aria-label="Pausa"><svg viewBox="0 0 20 20"><path class="i-pausa" d="M6 4h3v12H6zM11 4h3v12h-3z"/><path class="i-play" d="M6 4l10 6-10 6z"/></svg></button>
-        <button class="hb" data-a="reiniciar" title="Reiniciar escena" aria-label="Reiniciar"><svg viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button class="hb" data-a="vista" title="Vista 2D desde arriba / 3D" aria-label="Cambiar vista"><span class="txt-vista">2D</span></button>
-        <button class="hb" data-a="centrar" title="Volver a la vista inicial" aria-label="Centrar cámara"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-        <button class="hb" data-a="pantalla" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-      </div>
       <div class="hud-leyenda"></div>
       <div class="hud-tiempo"></div>
-      <div class="hud-escala"><i></i><span></span></div>`;
-    h.querySelector('.hud-barra').addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      const a = b.dataset.a;
-      if (a === 'pausa') this.alternarPausa();
-      if (a === 'reiniciar') this.recargar();
-      if (a === 'vista') this.alternarVista();
-      if (a === 'centrar') this.centrar();
-      if (a === 'pantalla') {
-        if (document.fullscreenElement) document.exitFullscreen?.();
-        else this.visor.requestFullscreen?.().catch(() => {});
-      }
-    });
+      <div class="hud-escala"><i></i><span></span></div>
+      <div class="hud-aviso" role="status"></div>`;
     this.hud = {
       leyenda: (items) => {
         h.querySelector('.hud-leyenda').innerHTML = items.map((i) =>
-          `<span><i style="background:${i.color}${i.linea ? ';height:3px;border-radius:2px' : ''}"></i>${i.texto}</span>`).join('');
+          `<span><i style="background:${tema.color(i.color)}${i.linea ? ';height:3px' : ''}"></i>${i.texto}</span>`).join('');
       },
       tiempo: (txt) => { const e = h.querySelector('.hud-tiempo'); if (e.textContent !== txt) e.textContent = txt; },
     };
@@ -174,20 +276,12 @@ export class App {
 
   alternarPausa(v) {
     this.pausado = v ?? !this.pausado;
-    this.hudEl.querySelector('[data-a="pausa"]').classList.toggle('en-pausa', this.pausado);
-  }
-
-  alternarVista(forzar) {
-    this.vista2D = forzar ?? !this.vista2D;
-    this.hudEl.querySelector('.txt-vista').textContent = this.vista2D ? '3D' : '2D';
-    const objetivo = this.controles.target;
-    const d = this.camara.position.distanceTo(objetivo);
-    if (this.vista2D) {
-      this.camara.position.set(objetivo.x, objetivo.y - d * 0.0001, objetivo.z + d);
-      this.controles.enableRotate = false;
-    } else {
-      this.controles.enableRotate = true;
-      this.camara.position.copy(objetivo).add(new THREE.Vector3(0.45, -0.7, 0.55).normalize().multiplyScalar(d));
+    const b = this.herrEl.querySelector('[data-a="pausa"]');
+    if (b) { b.innerHTML = this.pausado ? HERR.play : HERR.pausa; b.classList.toggle('activo', this.pausado); }
+    const e = this.estadoEl.querySelector('.e-corre');
+    if (e) {
+      e.querySelector('.e-punto').classList.toggle('pausa', this.pausado);
+      e.querySelector('span').textContent = this.pausado ? 'En pausa' : 'En ejecución';
     }
   }
 
@@ -198,9 +292,7 @@ export class App {
   }
   centrar() {
     if (!this.vistaInicial) return;
-    this.vista2D = false;
     this.controles.enableRotate = true;
-    this.hudEl.querySelector('.txt-vista').textContent = '2D';
     // Las vistas iniciales están pensadas para un visor casi cuadrado. En un visor más angosto
     // (celular en vertical) el campo de visión horizontal se reduce: la cámara se aleja en
     // proporción para que no se corten los extremos de la escena.
@@ -254,8 +346,8 @@ export class App {
     this.fijarRejilla({ paso: 1, radio: 14 });
     this.unidadEscena = 'cm';
     this.factorEscala = 1;
-    this.hudEl.querySelector('.hud-tema').textContent = def.tema;
-    this.hudEl.querySelector('.hud-nombre').textContent = def.titulo;
+    this.panel.titulo(def.tema, def.titulo);
+    this.alCargar?.(def, opciones);
     this.alternarPausa(false);
     this.t = 0;
     const ctx = {
@@ -272,6 +364,7 @@ export class App {
       console.error(e);
       this.panel.seccion('Error').nota(`No se pudo cargar la escena: ${e.message}`);
     }
+    this.panel.organizar();
     this.reloj.getDelta();
   }
 
@@ -301,6 +394,10 @@ export class App {
     }
     this.controles.update();
     this.actualizarEscala();
+    if ((this._nCuadro = (this._nCuadro ?? 0) + 1) % 30 === 0) {
+      const f = this.estadoEl.querySelector('.e-fps');
+      if (f) f.textContent = `${Math.round(this.fps)} fps`;
+    }
     const r = this.renderer;
     r.setViewport(0, 0, this.ancho, this.alto);
     r.setScissorTest(false);

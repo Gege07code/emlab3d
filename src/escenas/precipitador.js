@@ -7,6 +7,8 @@ import { EPS0 } from '../fisica/constantes.js';
 import { materialPuntos } from '../visual/campos.js';
 import { crearEtiqueta, crearHalo, materiales } from '../visual/objetos.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
+import { fondoRgb, desvanecer } from '../visual/colores.js';
+import { tema } from '../nucleo/tema.js';
 
 const ESC = 10;            // 1 unidad de escena = 10 cm
 const ALTO = 3;            // altura del precipitador [m]
@@ -63,6 +65,11 @@ export default {
     humo.frustumCulled = false;
     raiz.add(humo);
     const part = [...Array(NP)].map(() => ({ r: 0, th: 0, z: 0, estado: 0 })); // 0 libre, 1 volando, 2 capturada
+    // humo sin carga gris, con carga naranja, capturado pardo (más oscuros en el tema claro)
+    const colorHumo = tema.claro
+      ? { neutro: [0.38, 0.41, 0.46], cargado: [0.85, 0.3, 0.08], capturado: [0.45, 0.33, 0.22] }
+      : { neutro: [0.62, 0.64, 0.68], cargado: [1, 0.48, 0.27], capturado: [0.55, 0.45, 0.35] };
+    const fondo = fondoRgb();
     const cuenta = { entran: 0, capturadas: 0, salen: 0 };
 
     // ── Panel ──
@@ -127,9 +134,9 @@ export default {
           const R = p.r / ESC;
           pos[k * 3] = R * Math.cos(p.th); pos[k * 3 + 1] = R * Math.sin(p.th); pos[k * 3 + 2] = p.estado ? p.z : -999;
           const cargada = hayCorona;
-          const cc = p.estado === 2 ? [0.55, 0.45, 0.35] : cargada ? [1, 0.48, 0.27] : [0.62, 0.64, 0.68];
+          const cc = p.estado === 2 ? colorHumo.capturado : cargada ? colorHumo.cargado : colorHumo.neutro;
           const v = p.estado === 2 ? Math.min(1, p.vida / 2) * 0.7 : 0.85;
-          col[k * 3] = cc[0] * v; col[k * 3 + 1] = cc[1] * v; col[k * 3 + 2] = cc[2] * v;
+          desvanecer(col, k, cc, v, fondo);
         }
         geoP.attributes.position.needsUpdate = true; geoP.attributes.color.needsUpdate = true;
         const tot = cuenta.capturadas + cuenta.salen;

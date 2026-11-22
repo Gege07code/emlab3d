@@ -55,7 +55,7 @@ class Seccion {
       this.cabecera.setAttribute('aria-expanded', ab);
     });
     this.raiz.append(this.cabecera, this.cuerpo);
-    panel.cuerpo.appendChild(this.raiz);
+    panel.hojas.parametros.appendChild(this.raiz);
   }
 
   /**
@@ -216,6 +216,7 @@ class Seccion {
   cuaderno() {
     const caja = el('div', 'cuaderno');
     this.cuerpo.appendChild(caja);
+    const panel = this.panel;
     let ultimo = '';
     let tUltimo = 0, pendiente = null, temporizador = null;
     const api = {
@@ -233,6 +234,7 @@ class Seccion {
         if (clave === ultimo) return;
         ultimo = clave;
         tUltimo = ahora;
+        let peor = null;
         caja.innerHTML = bloques.map((b) => {
           let h = '<div class="cq-bloque">';
           if (b.titulo) h += `<div class="cq-tit">${b.titulo}</div>`;
@@ -247,6 +249,7 @@ class Seccion {
             const esModelo = b.verif.tipo === 'modelo';
             const ok = esModelo || e < (b.verif.tolerancia ?? 1);
             const porEscala = usaEscala(b.verif.teo, b.verif.escala);
+            if (!esModelo && isFinite(e) && (!peor || e > peor.e)) peor = { e, ok };
             h += `<div class="cq-verif ${ok ? 'ok' : 'aviso'}">
               <span class="cq-v-et">${b.verif.etiqueta ?? 'Verificación numérica'}</span>
               <span>${b.verif.etiquetaSim ?? 'Simulación'} <b>${fmtSI(b.verif.sim, b.verif.unidad ?? '', 5)}</b></span>
@@ -255,6 +258,7 @@ class Seccion {
           }
           return h + '</div>';
         }).join('');
+        panel.notificarVerif(peor && { ok: peor.ok, e: peor.e, texto: `${peor.e < 1e-3 ? '< 0,001' : fmt(peor.e, 2)} %` });
       },
     };
     return api;
@@ -275,18 +279,94 @@ class Seccion {
   }
 }
 
+const HOJAS = [
+  { id: 'parametros', texto: 'Parámetros' },
+  { id: 'graficas', texto: 'Gráficas' },
+  { id: 'cuaderno', texto: 'Cuaderno' },
+];
+
+/**
+ * Panel derecho: cabecera con el nombre de la escena y tres pestañas (Parámetros, Gráficas y
+ * Cuaderno). Las escenas crean sus secciones como siempre; al terminar, `organizar()` lleva
+ * cada gráfica y cada cuaderno a su pestaña.
+ */
 export class Panel {
   constructor(raiz) {
     this.raiz = raiz;
-    this.cuerpo = raiz;
     this.graficas = [];
+    this.oyentesVerif = new Set();
+    raiz.innerHTML = `<div class="p-cab"><div class="p-tema"></div><h1 class="p-titulo"></h1></div>
+      <div class="p-pestanas" role="tablist">${HOJAS.map((h) => `<button class="p-pest" role="tab" data-hoja="${h.id}">${h.texto}<span class="insignia" hidden></span></button>`).join('')}</div>
+      <div class="p-contenido">${HOJAS.map((h) => `<div class="p-hoja" role="tabpanel" data-hoja="${h.id}"></div>`).join('')}</div>`;
+    this.hojas = Object.fromEntries(HOJAS.map((h) => [h.id, raiz.querySelector(`.p-hoja[data-hoja="${h.id}"]`)]));
+    this.contenido = raiz.querySelector('.p-contenido');
+    this.cuerpo = this.hojas.parametros;
+    this.activa = 'parametros';
+    raiz.querySelector('.p-pestanas').addEventListener('click', (e) => {
+      const b = e.target.closest('.p-pest');
+      if (b) this.mostrarHoja(b.dataset.hoja);
+    });
+    this.mostrarHoja('parametros');
   }
+
+  titulo(tema, nombre) {
+    this.raiz.querySelector('.p-tema').textContent = tema ?? '';
+    this.raiz.querySelector('.p-titulo').textContent = nombre ?? '';
+  }
+
+  mostrarHoja(id) {
+    if (!this.hojas[id]) return;
+    this.activa = id;
+    for (const [h, el2] of Object.entries(this.hojas)) el2.hidden = h !== id;
+    this.raiz.querySelectorAll('.p-pest').forEach((b) => {
+      b.classList.toggle('activa', b.dataset.hoja === id);
+      b.setAttribute('aria-selected', b.dataset.hoja === id);
+    });
+    this.contenido.scrollTop = 0;
+  }
+
   limpiar() {
     for (const g of this.graficas) g.destruir();
     this.graficas = [];
-    this.cuerpo.innerHTML = '';
-    this.cuerpo.scrollTop = 0;
+    for (const h of Object.values(this.hojas)) h.innerHTML = '';
+    this.verifs = new Map();
+    this.notificarVerif(null);
   }
+
+  /** Reparte las secciones en las pestañas y oculta las pestañas vacías. */
+  organizar() {
+    const param = this.hojas.parametros;
+    for (const sec of [...param.querySelectorAll(':scope > .sec')]) {
+      const cuerpo = sec.querySelector('.sec-cuerpo');
+      if (cuerpo.querySelector('.cuaderno')) { this.hojas.cuaderno.appendChild(sec); continue; }
+      const graficas = [...cuerpo.querySelectorAll(':scope > .grafica')];
+      if (!graficas.length) continue;
+      const otros = [...cuerpo.children].filter((c) => !c.classList.contains('grafica'));
+      if (!otros.length) { this.hojas.graficas.appendChild(sec); continue; }
+      const titulo = sec.querySelector('.sec-cab span')?.textContent ?? 'Gráfica';
+      const nueva = new Seccion(this, titulo);
+      this.hojas.graficas.appendChild(nueva.raiz);
+      for (const g of graficas) nueva.cuerpo.appendChild(g);
+    }
+    for (const h of HOJAS) {
+      const vacia = !this.hojas[h.id].children.length;
+      this.raiz.querySelector(`.p-pest[data-hoja="${h.id}"]`).hidden = vacia;
+    }
+    if (this.raiz.querySelector(`.p-pest[data-hoja="${this.activa}"]`).hidden) this.mostrarHoja('parametros');
+    else this.mostrarHoja(this.activa);
+  }
+
+  /** El cuaderno informa el resultado de sus verificaciones; se muestra en la pestaña y en la barra de estado. */
+  notificarVerif(res) {
+    const ins = this.raiz.querySelector('.p-pest[data-hoja="cuaderno"] .insignia');
+    if (ins) {
+      ins.hidden = !res;
+      if (res) { ins.textContent = res.texto; ins.classList.toggle('aviso', !res.ok); }
+    }
+    for (const f of this.oyentesVerif) f(res);
+  }
+  alVerificar(f) { this.oyentesVerif.add(f); }
+
   seccion(titulo, op) { return new Seccion(this, titulo, op); }
 
   /** Recuadro de enunciado de ejercicio (al tope del panel). */
@@ -294,7 +374,7 @@ export class Panel {
     const d = el('div', 'enunciado');
     d.innerHTML = `<div class="enun-cab"><span class="chip">${id}</span><b>${titulo}</b></div>
       <p>${textoConFormulas(texto)}</p>${supuestos ? `<p class="enun-sup">${textoConFormulas(supuestos)}</p>` : ''}`;
-    this.cuerpo.prepend(d);
+    this.hojas.parametros.prepend(d);
     return d;
   }
 }
