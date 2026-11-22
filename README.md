@@ -4,7 +4,16 @@ Simulador 3D interactivo de electromagnetismo, hecho como proyecto final de **EL
 
 Cada escena resuelve en tiempo real las leyes del curso (Coulomb, Gauss, Biot–Savart, Lorentz, Faraday, Poynting y las ondas planas). Además compara su resultado numérico con la solución analítica y con los ejercicios de las prácticas resueltos en el cuaderno.
 
-**Página pública:** `https://USUARIO.github.io/emlab3d/` (ver `docs/PUBLICACION.md`).
+**Página pública:** `https://gege07code.github.io/emlab3d/` (ver `docs/PUBLICACION.md`).
+
+## Integrantes
+
+- Chungara Yucra Jorge Luis
+- Martínez Fernández Luis David
+- Salgueiro Rocabado Marcelo Agustín
+- Inca Tolaba Rodrigo Nelson
+
+Docente: Ing. Alberto Flores Burgos.
 
 ## Escenas
 

@@ -58,7 +58,7 @@ function construirPortada() {
         <div><b>Universidad</b>Universidad Mayor, Real y Pontificia de San Francisco Xavier de Chuquisaca</div>
         <div><b>Asignatura</b>ELT 220 Electromagnetismo · Gestión 2/2026</div>
         <div><b>Docente</b>Ing. Alberto Flores Burgos</div>
-        <div><b>Integrantes</b>Chungara Yucra Jorge Luis</div>
+        <div><b>Integrantes</b>Chungara Yucra Jorge Luis<br>Martínez Fernández Luis David<br>Salgueiro Rocabado Marcelo Agustín<br>Inca Tolaba Rodrigo Nelson</div>
       </div>
     </section>`;
   $('#portada').querySelector('a[href="#escenas"]').addEventListener('click', (e) => {

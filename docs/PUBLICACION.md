@@ -14,12 +14,12 @@ La app se publica gratis en **GitHub Pages**. Cada vez que se sube un cambio a l
    git init -b main
    git add .
    git commit -m "EMLab 3D: borrador v1"
-   git remote add origin https://github.com/USUARIO/emlab3d.git
+   git remote add origin https://github.com/Gege07code/emlab3d.git
    git push -u origin main
    ```
 3. En GitHub, ir a **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 4. En la pestaña **Actions** esperar a que el flujo «Publicar en GitHub Pages» termine en verde (unos 2 minutos).
-5. El link queda como **`https://USUARIO.github.io/emlab3d/`**.
+5. El link queda como **`https://gege07code.github.io/emlab3d/`**.
 
 > Claude Code puede hacer los pasos 2 a 4 desde la app de escritorio, con la sesión de GitHub de George iniciada.
 
@@ -28,7 +28,7 @@ La app se publica gratis en **GitHub Pages**. Cada vez que se sube un cambio a l
 Con el link definitivo se genera el QR para el informe y la defensa:
 
 ```bash
-npx qrcode -o ../../06_Defensa/qr_emlab3d.png -w 800 "https://USUARIO.github.io/emlab3d/"
+npx qrcode -o ../../06_Defensa/qr_emlab3d.png -w 800 "https://gege07code.github.io/emlab3d/"
 ```
 
 Agregar el mismo QR a la portada de la app (sección `creditos` de `src/main.js`).
