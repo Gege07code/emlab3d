@@ -7,7 +7,9 @@ import { K } from '../fisica/constantes.js';
 import { trazarLinea, puntosFibonacci, pasoBoris } from '../fisica/integradores.js';
 import { CampoFlechas, LineasCampo, MapaPlano, FlujoParticulas, Estela } from '../visual/campos.js';
 import { CargaVisual, Flecha, crearEtiqueta } from '../visual/objetos.js';
-import { escalaLog, escalaLogSigno } from '../visual/colores.js';
+import { escalaLog, escalaLogSigno, mapaDivergente } from '../visual/colores.js';
+import { marcasLogSigno } from '../nucleo/barracolor.js';
+import { tema } from '../nucleo/tema.js';
 import { rampaE, crearSonda, textoTiempo } from './comun.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 
@@ -66,13 +68,16 @@ export default {
     const flujo = new FlujoParticulas(1800, { tam: 1.1, escala: 260 });
     const mapa = new MapaPlano({ ancho: 2 * LIM, alto: 2 * LIM, res: 200, tipo: 1, niveles: 7, opacidad: 0.72 });
     mapa.position.z = -0.02;
+    // barra de colores del mapa: misma normalización que en recalcular() (log con signo, v0 = 15 V, vmax = 20 kV)
+    const barraV = { titulo: 'Potencial V en z = 0', mapa: (t) => mapaDivergente(2 * t - 1), marcas: marcasLogSigno(15, 2e4, 'V') };
+    hud.barraColor(conf.mapa ? barraV : null);
     const flechas = new CampoFlechas(600, { color: 0xff7a45 });
     const grupoCargas = new THREE.Group();
     raiz.add(mapa, lineas, flujo, flechas.malla, grupoCargas);
 
     const sondaVis = crearSonda(0xffffff);
     sondaVis.add(Object.assign(crearEtiqueta('P', 'tenue'), {}));
-    const flechaE = new Flecha(0xffd2bd, 1.2);
+    const flechaE = new Flecha(tema.claro ? 0xff7a45 : 0xffd2bd, 1.2);
     raiz.add(sondaVis, flechaE);
     const bVis = crearSonda(0x5eead4, 0.15);
     bVis.add(crearEtiqueta('B', 'tenue'));
@@ -194,7 +199,7 @@ export default {
       valor: '3d', alCambiar: (v) => { conf.modoLineas = v; conf.lineas = v !== 'no'; recalcular(); } });
     sVis.deslizador({ etiqueta: 'Líneas por nC', min: 0.8, max: 5, paso: 0.1, valor: conf.densidad, alCambiar: (v) => { conf.densidad = v; recalcular(); } });
     sVis.interruptor({ etiqueta: 'Flujo animado sobre las líneas', valor: true, alCambiar: (v) => { conf.flujo = v; flujo.visible = v; } });
-    sVis.interruptor({ etiqueta: 'Mapa de potencial y equipotenciales (z = 0)', valor: true, alCambiar: (v) => { conf.mapa = v; mapa.visible = v; if (v) recalcular(); } });
+    sVis.interruptor({ etiqueta: 'Mapa de potencial y equipotenciales (z = 0)', valor: true, alCambiar: (v) => { conf.mapa = v; mapa.visible = v; hud.barraColor(v ? barraV : null); if (v) recalcular(); } });
     sVis.interruptor({ etiqueta: 'Flechas del campo en el plano', valor: false, alCambiar: (v) => { conf.flechas = v; flechas.malla.visible = v; recalcular(); } });
     sVis.nota('El número de líneas que sale de cada carga es proporcional a $|q|$: es la ley de Gauss hecha dibujo. Clic en el plano para mover la sonda $P$.');
 
@@ -320,6 +325,7 @@ export default {
       lecP.fijar('pos', `(${fmt(sonda.x, 3)}; ${fmt(sonda.y, 3)}; ${fmt(sonda.z, 3)}) cm`);
       lecP.fijar('Ex', E[0]); lecP.fijar('Ey', E[1]); lecP.fijar('Ez', E[2]);
       lecP.fijar('E', mag); lecP.fijar('V', V); lecP.fijar('F', mag * 1e-9);
+      hud.sonda(`Sonda P (${fmt(sonda.x, 3)}; ${fmt(sonda.y, 3)}; ${fmt(sonda.z, 3)}) cm  ·  |E| = ${fmtSI(mag, 'V/m', 4)}  ·  V = ${fmtSI(V, 'V', 4)}`);
 
       // potencial a lo largo de la recta y = y_P
       const datos = [];

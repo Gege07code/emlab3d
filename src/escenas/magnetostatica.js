@@ -10,9 +10,10 @@ import { MU0, GAMMA_PROTON } from '../fisica/constantes.js';
 import { trazarLinea } from '../fisica/integradores.js';
 import { LineasCampo, MapaPlano, FlujoParticulas, CampoFlechas } from '../visual/campos.js';
 import { Flecha, crearTubo, materiales, crearEtiqueta } from '../visual/objetos.js';
-import { escalaLog } from '../visual/colores.js';
+import { escalaLog, mapaGlaciar } from '../visual/colores.js';
+import { marcasLog } from '../nucleo/barracolor.js';
 import { rampaB, crearSonda } from './comun.js';
-import { tex, texSI, fmt } from '../nucleo/formato.js';
+import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
 import { textoConFormulas } from '../nucleo/ui.js';
 
 const CM = 0.01;
@@ -85,7 +86,7 @@ export default {
     const sV = panel.seccion('Visualización');
     sV.interruptor({ etiqueta: 'Líneas de campo B', valor: true, alCambiar: (v) => { conf.lineas = v; lineas.visible = v; flujo.visible = v && conf.flujo; if (v) construir(); } });
     sV.interruptor({ etiqueta: 'Flujo animado', valor: true, alCambiar: (v) => { conf.flujo = v; flujo.visible = v && conf.lineas; } });
-    sV.interruptor({ etiqueta: 'Mapa de |B| en el corte (plano xz)', valor: true, alCambiar: (v) => { conf.mapa = v; mapa.visible = v; if (v) construir(); } });
+    sV.interruptor({ etiqueta: 'Mapa de |B| en el corte (plano xz)', valor: true, alCambiar: (v) => { conf.mapa = v; mapa.visible = v; if (v) construir(); else hud.barraColor(null); } });
     sV.interruptor({ etiqueta: 'Flechas de B en el corte', valor: false, alCambiar: (v) => { conf.flechas = v; flechas.malla.visible = v; if (v) construir(); } });
     sV.nota('El cálculo usa la ley de Biot–Savart en forma cerrada para cada tramo recto del conductor, así que el campo es exacto para la geometría dibujada.');
 
@@ -225,7 +226,8 @@ export default {
           campoCm(x, 0, z, Bt);
           return escalaLog(Math.hypot(Bt[0], Bt[1], Bt[2]), Bref / 100, Bref * 3);
         });
-      }
+        hud.barraColor({ titulo: '|B| en el plano xz', mapa: mapaGlaciar, marcas: marcasLog(Bref / 100, Bref * 3, 'T') });
+      } else hud.barraColor(null);
       if (conf.flechas) {
         const pos = [], vec = [];
         for (let x = -LIM + 1; x <= LIM - 1; x += 1.4) {
@@ -286,6 +288,7 @@ export default {
       lec.fijar('pos', `(${fmt(sonda.x, 3)}; ${fmt(sonda.y, 3)}; ${fmt(sonda.z, 3)}) cm`);
       lec.fijar('Bx', Bt[0]); lec.fijar('By', Bt[1]); lec.fijar('Bz', Bt[2]); lec.fijar('B', B);
       lec.fijar('G', B * 1e4);
+      hud.sonda(`Sonda P (${fmt(sonda.x, 3)}; ${fmt(sonda.y, 3)}; ${fmt(sonda.z, 3)}) cm  ·  |B| = ${fmtSI(B, 'T', 4)}  ·  Bz = ${fmtSI(Bt[2], 'T', 4)}`);
       lec.fijar('larmor', GAMMA_PROTON * B);
 
       // fuerza entre hilos

@@ -4,12 +4,11 @@
 
 import * as THREE from 'three';
 import { MU0 } from '../fisica/constantes.js';
-import { CampoFlechas, materialPuntos } from '../visual/campos.js';
+import { CampoFlechas } from '../visual/campos.js';
 import { crearTubo, materiales, crearEtiqueta, crearHalo } from '../visual/objetos.js';
 import { SerieTiempo } from '../nucleo/grafica.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
 import { textoTiempo } from './comun.js';
-import { PALETA, hexARgb, fondoRgb, desvanecer } from '../visual/colores.js';
 
 const CM = 0.01;
 const MATERIALES = {
@@ -58,19 +57,11 @@ export default {
     raiz.add(grupoR, cables);
     const fE = new CampoFlechas(200, { color: 0xff7a45, grosor: 0.8 });
     const fH = new CampoFlechas(200, { color: 0x38bdf8, grosor: 0.8 });
-    const fS = new CampoFlechas(300, { color: 0xfbbf24, grosor: 1 });
+    // flechas de S que fluyen hacia el resistor: RAYOS_Z niveles × RAYOS_TH direcciones × POR_RAYO flechas
+    const RAYOS_Z = 6, RAYOS_TH = 14, POR_RAYO = 3;
+    let faseS = 0;
+    const fS = new CampoFlechas(RAYOS_Z * RAYOS_TH * POR_RAYO, { color: 0xfbbf24, grosor: 1.25 });
     raiz.add(fE.malla, fH.malla, fS.malla);
-    // partículas de energía que llegan desde el espacio hacia la superficie
-    const NP = 900;
-    const geoP = new THREE.BufferGeometry();
-    geoP.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NP * 3), 3));
-    geoP.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NP * 3), 3));
-    geoP.setAttribute('tam', new THREE.BufferAttribute(new Float32Array(NP).fill(1.2), 1));
-    const puntos = new THREE.Points(geoP, materialPuntos(240));
-    puntos.frustumCulled = false;
-    raiz.add(puntos);
-    const part = [...Array(NP)].map(() => ({ r: 0, th: 0, z: 0, v: 0, vivo: false }));
-    const colorS = hexARgb(PALETA.S), fondo = fondoRgb();
     const etI = crearEtiqueta('', 'tenue');
     raiz.add(etI);
 
@@ -142,7 +133,7 @@ export default {
 
         // flechas sobre la superficie
         const u = i / im;                       // −1..1
-        const pe = [], ve = [], ph = [], vh = [], ps = [], vs = [];
+        const pe = [], ve = [], ph = [], vh = [];
         const r = c.a + 0.05;
         for (let k = 0; k < 6; k++) {
           const z = -c.L / 2 + (c.L * (k + 0.5)) / 6;
@@ -151,35 +142,34 @@ export default {
             const x = r * Math.cos(th), y = r * Math.sin(th);
             pe.push(x * 1.05, y * 1.05, z); ve.push(0, 0, u);
             ph.push(x * 1.25, y * 1.25, z + 0.3); vh.push(-Math.sin(th) * u, Math.cos(th) * u, 0);
-            ps.push(x * (1 + 2.6 / c.a), y * (1 + 2.6 / c.a), z); vs.push(-Math.cos(th) * u * u, -Math.sin(th) * u * u, 0);
           }
         }
         fE.actualizar(pe, ve, { longitud: 1.1, vmax: 1, modo: 'lineal' });
         fH.actualizar(ph, vh, { longitud: 1.0, vmax: 1, modo: 'lineal' });
-        fS.actualizar(ps, vs, { longitud: 2.4, vmax: 1, modo: 'lineal' });
         // calentamiento (potencia media) y brillo instantáneo
         matR.emissiveIntensity = 0.15 + 0.9 * u * u;
         halo.material.opacity = 0.35 * u * u;
         halo.scale.set(c.L * 1.6, c.L * 1.6, 1);
-        // partículas de energía: nacen lejos y viajan radialmente hasta la superficie
-        const pos = geoP.attributes.position.array, col = geoP.attributes.color.array;
-        const tasa = 260 * u * u;
-        let nacer = Math.floor(tasa * dt + Math.random());
-        for (let k = 0; k < NP; k++) {
-          const p = part[k];
-          if (!p.vivo && nacer > 0) {
-            p.vivo = true; nacer--;
-            p.r = c.a + 3 + Math.random() * 3; p.th = Math.random() * 2 * Math.PI; p.z = (Math.random() - 0.5) * c.L * 0.95;
+        // flujo de energía: flechas de S que avanzan radialmente hacia la superficie. Su avance
+        // es proporcional a la potencia instantánea (∝ u²) y su intensidad decae como 1/r, igual
+        // que |S| = E·H fuera del resistor (E tangencial continuo, H ∝ 1/r).
+        faseS = (faseS + dt * 0.55 * u * u) % 1;
+        const pf = [], vf = [];
+        const r0 = c.a + 0.2, largoRayo = 3.4;
+        for (let k = 0; k < RAYOS_Z; k++) {
+          const z = -c.L / 2 + (c.L * (k + 0.5)) / RAYOS_Z;
+          for (let j = 0; j < RAYOS_TH; j++) {
+            const th = (2 * Math.PI * (j + 0.5 * (k % 2))) / RAYOS_TH;
+            const cx = Math.cos(th), cy = Math.sin(th);
+            for (let m = 0; m < POR_RAYO; m++) {
+              const s = (faseS + m / POR_RAYO + j * 0.013) % 1;
+              const r = r0 + largoRayo * (1 - s);
+              const w = u * u * (r0 / r) * Math.min(1, s / 0.15);   // aparece suavemente al nacer
+              pf.push(r * cx, r * cy, z); vf.push(-cx * w, -cy * w, 0);
+            }
           }
-          if (p.vivo) {
-            p.r -= dt * 2.4;
-            if (p.r <= c.a) p.vivo = false;
-          }
-          const vis = p.vivo ? Math.min(1, (p.r - c.a) / 0.6) * Math.min(1, (c.a + 6 - p.r) / 1.5) : 0;
-          pos[k * 3] = p.r * Math.cos(p.th); pos[k * 3 + 1] = p.r * Math.sin(p.th); pos[k * 3 + 2] = p.z;
-          desvanecer(col, k, colorS, vis, fondo);
         }
-        geoP.attributes.position.needsUpdate = true; geoP.attributes.color.needsUpdate = true;
+        fS.actualizar(pf, vf, { longitud: 0.75, vmin: 0.02, vmax: 1, modo: 'fija' });
 
         const Pmed = c.Ief ** 2 * R;
         cuaderno.mostrar([

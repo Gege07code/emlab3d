@@ -11,6 +11,7 @@ import { trazarLinea } from '../fisica/integradores.js';
 import { LineasCampo, materialPuntos } from '../visual/campos.js';
 import { crearTubo, materiales, crearEtiqueta, crearHalo } from '../visual/objetos.js';
 import { mapaCalor, escalaLog } from '../visual/colores.js';
+import { marcasLineal } from '../nucleo/barracolor.js';
 import { rampaB } from './comun.js';
 import { SerieTiempo } from '../nucleo/grafica.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
@@ -57,9 +58,16 @@ export default {
     ctx.rejilla({ paso: 1, radio: 16, z: -11 });
     ctx.enfocar([-17, -25, 23], [0, 0, 2.5]);
     hud.leyenda([
-      { color: '#fde68a', texto: '|E| inducido en la corteza' }, { color: '#c87533', texto: 'Bobina' },
+      { color: '#fbbf24', texto: '|E| inducido en la corteza' }, { color: '#c87533', texto: 'Bobina' },
       { color: '#38bdf8', texto: 'Campo B', linea: true }, { color: '#ffffff', texto: 'Neuronas estimuladas' },
     ]);
+    // barra de colores de la corteza: misma regla que colorear() (lineal hasta 200 V/m sobre el tono base)
+    const baseCorteza = [0.2, 0.15, 0.17];
+    hud.barraColor({
+      titulo: '|E| inducido (pico)',
+      mapa: (t) => { const cc = mapaCalor(0.08 + 0.92 * t), m = Math.min(1, t * 1.4); return baseCorteza.map((b, i) => b * (1 - m) + cc[i] * m); },
+      marcas: marcasLineal(0, 200, 'V/m', 4),
+    });
     const c = { tipo: 'ocho', I0: 5, f: 3.2, th: 30, ph: 160, psi: 45, Eth: 100, N: 10, lineas: true }; // kA, kHz, grados, V/m
     const est = { t: 0, disparo: false };
     const sI = new SerieTiempo(800), sE = new SerieTiempo(800);
@@ -248,7 +256,7 @@ export default {
         let cc = mapaCalor(0.08 + 0.92 * tt);
         if (E >= c.Eth && factor > 0.2) cc = [Math.min(1, cc[0] + 0.2), Math.min(1, cc[1] + 0.2), Math.min(1, cc[2] + 0.25)];
         // base gris rosada de la corteza
-        const b = [0.2, 0.15, 0.17];
+        const b = baseCorteza;
         const m = Math.min(1, tt * 1.4);
         col[i * 3] = b[0] * (1 - m) + cc[0] * m; col[i * 3 + 1] = b[1] * (1 - m) + cc[1] * m; col[i * 3 + 2] = b[2] * (1 - m) + cc[2] * m;
       }

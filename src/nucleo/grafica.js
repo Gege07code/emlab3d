@@ -3,6 +3,17 @@
 import { fmt } from './formato.js';
 import { tema } from './tema.js';
 
+/** Descarga un texto como archivo (con BOM para que Excel lea bien las tildes). */
+export function descargarTexto(texto, nombre, tipo = 'text/plain') {
+  const url = URL.createObjectURL(new Blob(['﻿' + texto], { type: `${tipo};charset=utf-8` }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Número para CSV en formato boliviano: coma decimal, 8 cifras significativas. */
+const numCsv = (v) => (Number.isInteger(v) ? String(v) : Number(v.toPrecision(8)).toString()).replace('.', ',');
+
 function pasoBonito(rango, objetivo = 5) {
   const crudo = rango / objetivo;
   const mag = 10 ** Math.floor(Math.log10(crudo));
@@ -23,6 +34,16 @@ export class Grafica {
     this.lienzo = document.createElement('canvas');
     this.lienzo.style.height = `${op.alto ?? 170}px`;
     this.raiz.appendChild(this.lienzo);
+    const bCsv = document.createElement('button');
+    bCsv.className = 'g-csv';
+    bCsv.type = 'button';
+    bCsv.textContent = 'CSV';
+    bCsv.title = 'Descargar los datos de esta gráfica (CSV)';
+    bCsv.addEventListener('click', () => {
+      const nombre = (op.ejeY?.etiqueta ?? 'grafica').normalize('NFD').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') || 'grafica';
+      descargarTexto(this.csv(), `emlab3d_${nombre}.csv`, 'text/csv');
+    });
+    this.raiz.appendChild(bCsv);
     if (op.leyenda !== false) {
       this.leyenda = document.createElement('div');
       this.leyenda.className = 'grafica-leyenda';
@@ -181,6 +202,19 @@ export class Grafica {
         .join('');
       if (html !== this._leyendaHtml) { this.leyenda.innerHTML = html; this._leyendaHtml = html; }
     }
+  }
+
+  /** Datos de la gráfica en CSV (formato largo: serie; x; y). */
+  csv() {
+    const ex = this.op.ejeX?.etiqueta ?? 'x';
+    const ey = this.op.ejeY?.etiqueta ?? 'y';
+    const uy = this.op.ejeY?.unidad !== undefined ? ` [${this.op.ejeY.unidad}]` : '';
+    const filas = [`Gráfica;${ey}${uy} en función de ${ex}`, `Serie;${ex};${ey}${uy}`];
+    for (const [nombre, s] of this.series) {
+      if (nombre.startsWith('_')) continue;
+      for (const [x, y] of s.datos) if (isFinite(x) && isFinite(y)) filas.push(`${nombre};${numCsv(x)};${numCsv(y)}`);
+    }
+    return filas.join('\r\n');
   }
 
   destruir() { this.ro.disconnect(); this.raiz.remove(); }

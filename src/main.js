@@ -29,7 +29,9 @@ const ATAJOS = [
   ['R', 'Reiniciar la escena'],
   ['I · F · A · L', 'Vista isométrica, frontal (xz), superior (xy) y lateral (yz)'],
   ['C', 'Volver a la vista inicial de la escena'],
+  ['O', 'Alternar proyección ortográfica y en perspectiva'],
   ['G', 'Guardar la vista 3D como imagen PNG'],
+  ['E', 'Exportar los datos de las gráficas de la escena a CSV'],
   ['T', 'Cambiar entre tema claro y oscuro'],
   ['F1', 'Abrir esta ayuda'],
   ['Esc', 'Cerrar menús y diálogos'],
@@ -50,6 +52,7 @@ function construirMenus() {
       item('Página de inicio', { href: '#inicio' }),
       sep,
       item('Guardar imagen de la vista', { accion: 'captura', atajo: 'G' }),
+      item('Exportar datos de las gráficas (CSV)', { accion: 'csv', atajo: 'E' }),
     ].join('')],
     ['Ver', [
       item('Vista isométrica', { accion: 'iso', atajo: 'I' }),
@@ -57,6 +60,7 @@ function construirMenus() {
       item('Vista superior (xy)', { accion: 'arriba', atajo: 'A' }),
       item('Vista lateral (yz)', { accion: 'lado', atajo: 'L' }),
       item('Vista inicial', { accion: 'centrar', atajo: 'C' }),
+      item('Proyección ortográfica / perspectiva', { accion: 'orto', atajo: 'O' }),
       sep,
       item('Tema claro', { accion: 'tema-claro', marcado: tema.claro }),
       item('Tema oscuro', { accion: 'tema-oscuro', marcado: !tema.claro, atajo: 'T' }),
@@ -110,6 +114,8 @@ function ejecutar(accion) {
   else if (accion === 'reiniciar') app.recargar();
   else if (accion === 'centrar') app.centrar();
   else if (accion === 'captura') app.capturar();
+  else if (accion === 'csv') app.exportarCSV();
+  else if (accion === 'orto') app.alternarOrto();
   else if (accion === 'pantalla') app.pantallaCompleta();
   else app.vista(accion);
 }

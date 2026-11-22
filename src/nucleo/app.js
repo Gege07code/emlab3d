@@ -9,6 +9,7 @@ import { Panel } from './ui.js';
 import { Interaccion } from './interaccion.js';
 import { fmt } from './formato.js';
 import { HERR } from './iconos.js';
+import { descargarTexto } from './grafica.js';
 import { tema } from './tema.js';
 
 /** Vistas estándar: dirección desde el objetivo hacia la cámara (z hacia arriba). */
@@ -80,9 +81,15 @@ export class App {
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.escena.environmentIntensity = 0.55;
 
-    this.camara = new THREE.PerspectiveCamera(42, 1, 0.01, 2000);
-    this.camara.up.set(0, 0, 1);
-    this.camara.position.set(9, -12, 8);
+    this.camPersp = new THREE.PerspectiveCamera(42, 1, 0.01, 2000);
+    this.camPersp.up.set(0, 0, 1);
+    this.camPersp.position.set(9, -12, 8);
+    // Cámara ortográfica (sin perspectiva): las distancias se leen a escala en cualquier parte de la vista.
+    this.camOrto = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000);
+    this.camOrto.up.set(0, 0, 1);
+    this.esOrto = false;
+    this.altoOrto = 10;
+    this.camara = this.camPersp;
     this.controles = new OrbitControls(this.camara, this.renderer.domElement);
     this.controles.enableDamping = true;
     this.controles.dampingFactor = 0.08;
@@ -154,6 +161,8 @@ export class App {
       KeyL: () => this.vista('lado'),
       KeyT: () => tema.alternar(),
       KeyG: () => this.capturar(),
+      KeyE: () => this.exportarCSV(),
+      KeyO: () => this.alternarOrto(),
     };
     const f = acciones[e.code];
     if (f) { e.preventDefault(); f(); }
@@ -180,8 +189,10 @@ export class App {
       b('arriba', HERR.arriba, 'Vista superior, plano xy (A)'),
       b('lado', HERR.lado, 'Vista lateral, plano yz (L)'),
       b('centrar', HERR.centrar, 'Vista inicial de la escena (C)'),
+      b('orto', HERR.orto, 'Proyección ortográfica / perspectiva (O)'),
       sep,
       b('captura', HERR.captura, 'Guardar imagen PNG de la vista (G)'),
+      b('csv', HERR.csv, 'Exportar los datos de las gráficas a CSV (E)'),
       b('pantalla', HERR.pantalla, 'Vista 3D a pantalla completa'),
       `<span class="hb-sep solo-escena"></span>`,
       b('tema', tema.claro ? HERR.luna : HERR.sol, tema.claro ? 'Tema oscuro (T)' : 'Tema claro (T)', ''),
@@ -195,6 +206,8 @@ export class App {
       else if (a === 'reiniciar') this.recargar();
       else if (a === 'centrar') this.centrar();
       else if (a === 'captura') this.capturar();
+      else if (a === 'csv') this.exportarCSV();
+      else if (a === 'orto') this.alternarOrto();
       else if (a === 'tema') tema.alternar();
       else if (a === 'pantalla') this.pantallaCompleta();
       else if (VISTAS[a]) this.vista(a);
@@ -205,6 +218,7 @@ export class App {
     this.estadoEl.innerHTML = `
       <span class="e-item e-corre"><i class="e-punto"></i><span>En ejecución</span></span>
       <span class="e-item e-escena"></span>
+      <span class="e-item e-sonda"></span>
       <span class="e-item e-verif"></span>
       <span class="e-item der e-unid">Unidades SI</span>
       <span class="e-item der e-fps"></span>`;
@@ -242,6 +256,54 @@ export class App {
     this.aviso('Imagen guardada');
   }
 
+  /** Alterna entre proyección en perspectiva y ortográfica conservando el encuadre. */
+  alternarOrto(forzar) {
+    const orto = forzar ?? !this.esOrto;
+    if (orto === this.esOrto) return;
+    const t = this.controles.target;
+    const tanF = Math.tan(THREE.MathUtils.degToRad(this.camPersp.fov / 2));
+    if (orto) {
+      this.altoOrto = this.camPersp.position.distanceTo(t) * tanF;
+      this.camOrto.position.copy(this.camPersp.position);
+      this.camOrto.quaternion.copy(this.camPersp.quaternion);
+      this.camOrto.zoom = 1;
+      this.camara = this.camOrto;
+      this.actualizarOrto();
+    } else {
+      const d = this.altoOrto / this.camOrto.zoom / tanF;
+      const dir = this.camOrto.position.clone().sub(t).normalize();
+      this.camPersp.position.copy(t).addScaledVector(dir, d);
+      this.camara = this.camPersp;
+    }
+    this.esOrto = orto;
+    this.controles.object = this.camara;
+    this.controles.update();
+    const b = this.herrEl.querySelector('[data-a="orto"]');
+    if (b) b.classList.toggle('activo', orto);
+    this.aviso(orto ? 'Proyección ortográfica' : 'Proyección en perspectiva');
+  }
+
+  actualizarOrto() {
+    const asp = (this.ancho || 1) / (this.alto || 1), h = this.altoOrto;
+    Object.assign(this.camOrto, { left: -h * asp, right: h * asp, top: h, bottom: -h });
+    this.camOrto.updateProjectionMatrix();
+  }
+
+  /**
+   * Descarga en un CSV los datos de todas las gráficas de la escena (separador «;» y coma
+   * decimal, como espera Excel en español).
+   */
+  exportarCSV() {
+    if (!this.definicion) return;
+    const graficas = this.panel.graficas.filter((g) => g.series.size);
+    if (!graficas.length) { this.aviso('Esta escena no tiene gráficas'); return; }
+    const partes = [`EMLab 3D;${this.definicion.titulo}${this.opciones?.ejercicio ? ` (ejercicio ${this.opciones.ejercicio})` : ''}`,
+      `Exportado;${new Date().toLocaleString('es-BO')}`, ''];
+    for (const g of graficas) partes.push(g.csv(), '');
+    descargarTexto(partes.join('\r\n'), `emlab3d_${this.definicion.id}_datos.csv`, 'text/csv');
+    this.aviso(`${graficas.length} gráfica${graficas.length > 1 ? 's' : ''} exportada${graficas.length > 1 ? 's' : ''} a CSV`);
+  }
+
   /** Coloca la cámara en una vista estándar, a la misma distancia del objetivo. */
   vista(nombre) {
     const d = this.camara.position.distanceTo(this.controles.target);
@@ -264,8 +326,32 @@ export class App {
       <div class="hud-leyenda"></div>
       <div class="hud-tiempo"></div>
       <div class="hud-escala"><i></i><span></span></div>
+      <div class="hud-bc" hidden><div class="bc-tit"></div><div class="bc-cuerpo"><canvas width="14" height="180"></canvas><div class="bc-marcas"></div></div></div>
       <div class="hud-aviso" role="status"></div>`;
     this.hud = {
+      /**
+       * Barra de colores de un mapa. op: { titulo, mapa(t) → [r,g,b] con t ∈ [0,1] de abajo arriba,
+       * marcas: [{ t, texto }] } (ver nucleo/barracolor.js). null la oculta.
+       */
+      barraColor: (op) => {
+        const bc = h.querySelector('.hud-bc');
+        bc.hidden = !op;
+        if (!op) return;
+        bc.querySelector('.bc-tit').innerHTML = op.titulo;
+        const cv = bc.querySelector('canvas'), g = cv.getContext('2d');
+        for (let y = 0; y < cv.height; y++) {
+          const c = op.mapa(1 - y / (cv.height - 1));
+          g.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+          g.fillRect(0, y, cv.width, 1);
+        }
+        bc.querySelector('.bc-marcas').innerHTML = op.marcas
+          .map((m) => `<span style="bottom:${(m.t * 100).toFixed(2)}%">${m.texto}</span>`).join('');
+      },
+      /** Lectura de la sonda en la barra de estado (texto) o null para quitarla. */
+      sonda: (txt) => {
+        const e = this.estadoEl.querySelector('.e-sonda');
+        if (e && e.textContent !== (txt ?? '')) e.textContent = txt ?? '';
+      },
       leyenda: (items) => {
         h.querySelector('.hud-leyenda').innerHTML = items.map((i) =>
           `<span><i style="background:${tema.color(i.color)}${i.linea ? ';height:3px' : ''}"></i>${i.texto}</span>`).join('');
@@ -296,12 +382,17 @@ export class App {
     // Las vistas iniciales están pensadas para un visor casi cuadrado. En un visor más angosto
     // (celular en vertical) el campo de visión horizontal se reduce: la cámara se aleja en
     // proporción para que no se corten los extremos de la escena.
-    const asp = this.camara.aspect || 1;
+    const asp = this.camPersp.aspect || 1;
     const alejar = asp < ASPECTO_REFERENCIA ? Math.min(1.9, ASPECTO_REFERENCIA / asp) : 1;
     const [ox, oy, oz] = this.vistaInicial.objetivo;
     const [px, py, pz] = this.vistaInicial.pos;
     this.camara.position.set(ox + (px - ox) * alejar, oy + (py - oy) * alejar, oz + (pz - oz) * alejar);
     this.controles.target.set(ox, oy, oz);
+    if (this.esOrto) {
+      this.altoOrto = this.camara.position.distanceTo(this.controles.target) * Math.tan(THREE.MathUtils.degToRad(this.camPersp.fov / 2));
+      this.camOrto.zoom = 1;
+      this.actualizarOrto();
+    }
     this.controles.update();
   }
 
@@ -310,10 +401,11 @@ export class App {
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.etiquetas.setSize(w, h);
-    this.camara.aspect = w / h;
-    this.camara.updateProjectionMatrix();
+    this.camPersp.aspect = w / h;
+    this.camPersp.updateProjectionMatrix();
     for (const m of materialesLinea) m.resolution.set(w, h);
     this.ancho = w; this.alto = h;
+    this.actualizarOrto();
   }
 
   /** Destruye la escena actual liberando la memoria de la GPU. */
@@ -333,6 +425,8 @@ export class App {
     this.panel.limpiar();
     this.hud.leyenda([]);
     this.hud.tiempo('');
+    this.hud.barraColor(null);
+    this.hud.sonda(null);
   }
 
   cargar(id, opciones = {}) {
@@ -375,7 +469,9 @@ export class App {
     el.hidden = !this.factorEscala;
     if (!this.ancho || this.vistaInicial === undefined || !this.factorEscala) return;
     const d = this.camara.position.distanceTo(this.controles.target);
-    const unidadesPorPx = (2 * d * Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2))) / this.alto;
+    const unidadesPorPx = this.esOrto
+      ? (2 * this.altoOrto) / this.camOrto.zoom / this.alto
+      : (2 * d * Math.tan(THREE.MathUtils.degToRad(this.camPersp.fov / 2))) / this.alto;
     // trabajamos en metros para elegir una longitud "redonda"
     const m = unidadesPorPx * 90 * this.factorEscala;
     const mag = 10 ** Math.floor(Math.log10(m));
