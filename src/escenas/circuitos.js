@@ -79,7 +79,7 @@ function crearNucleo(ctx, op) {
   const { raiz, panel, hud } = ctx;
   ctx.unidad('cm', 0.01);
   ctx.rejilla({ paso: 5, radio: 70, z: -24 });
-  ctx.enfocar([42, -128, 52], [0, 0, -2]);
+  ctx.enfocar([47, -143, 58], [4, 0, -2]);
   if (op.ejercicio) {
     panel.enunciado({
       id: 'P2-1', titulo: 'Núcleo de tres columnas',
@@ -409,7 +409,8 @@ function crearToroide(ctx, op) {
         titulo: '¿Qué tan buena es la suposición de campo uniforme?',
         texto: 'En realidad $H=NI/(2\\pi\\rho)$ varía en la sección. Integrando el flujo exacto sobre el círculo: $\\Phi=\\iint \\frac{\\mu NI}{2\\pi\\rho}\\,dA$.',
         resultado: `\\mathcal R_{exacta}=${tex(t.Rexacta, 5)}\\,\\mathrm{A{\\cdot}v/Wb}`,
-        verif: { etiqueta: 'Comparación: reluctancia exacta vs campo uniforme', sim: t.Rexacta, teo: t.Raprox, unidad: 'A·v/Wb', tolerancia: 1 },
+        // No es un error del simulador: compara dos modelos físicos (campo uniforme del cuaderno vs H ∝ 1/ρ).
+        verif: { etiqueta: 'Comparación de modelos: reluctancia exacta vs campo uniforme', sim: t.Rexacta, teo: t.Raprox, unidad: 'A·v/Wb', tipo: 'modelo', etiquetaSim: 'Exacta', etiquetaTeo: 'Campo uniforme' },
       },
     ]);
   }

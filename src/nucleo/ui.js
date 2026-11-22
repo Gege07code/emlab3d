@@ -2,7 +2,7 @@
 // (deslizadores, interruptores, selectores, lecturas, cuaderno de cálculo y gráficas).
 
 import katex from 'katex';
-import { fmt, fmtSI, leerNumero, errorPct } from './formato.js';
+import { fmt, fmtSI, leerNumero, errorPct, usaEscala } from './formato.js';
 import { Grafica } from './grafica.js';
 
 const el = (tag, clase, html) => {
@@ -209,7 +209,9 @@ class Seccion {
   /**
    * Cuaderno de cálculo (formato de cuaderno: datos, fórmula, reemplazo, resultado).
    * bloques: [{ titulo, datos: [tex], formula: tex, reemplazo: tex, resultado: tex,
-   *             verif: { etiqueta, sim, teo, unidad } }]
+   *             verif: { etiqueta, sim, teo, unidad, tolerancia,
+   *                      escala?, escalaNombre?          referencia del error cuando teo ≈ 0
+   *                      tipo?: 'modelo', etiquetaSim?, etiquetaTeo?   comparación entre modelos } }]
    */
   cuaderno() {
     const caja = el('div', 'cuaderno');
@@ -240,13 +242,16 @@ class Seccion {
           if (b.reemplazo) h += `<div class="cq-r">${formula(b.reemplazo)}</div>`;
           if (b.resultado) h += `<div class="cq-res">${formula(b.resultado)}</div>`;
           if (b.verif) {
-            const e = errorPct(b.verif.sim, b.verif.teo);
-            const ok = e < (b.verif.tolerancia ?? 1);
+            const e = errorPct(b.verif.sim, b.verif.teo, b.verif.escala);
+            // tipo 'modelo': compara dos modelos físicos; su diferencia es informativa, no un error.
+            const esModelo = b.verif.tipo === 'modelo';
+            const ok = esModelo || e < (b.verif.tolerancia ?? 1);
+            const porEscala = usaEscala(b.verif.teo, b.verif.escala);
             h += `<div class="cq-verif ${ok ? 'ok' : 'aviso'}">
               <span class="cq-v-et">${b.verif.etiqueta ?? 'Verificación numérica'}</span>
-              <span>Simulación <b>${fmtSI(b.verif.sim, b.verif.unidad ?? '', 5)}</b></span>
-              <span>Teoría <b>${fmtSI(b.verif.teo, b.verif.unidad ?? '', 5)}</b></span>
-              <span class="cq-err">error ${e < 1e-3 ? '< 0,001' : fmt(e, 2)} %</span></div>`;
+              <span>${b.verif.etiquetaSim ?? 'Simulación'} <b>${fmtSI(b.verif.sim, b.verif.unidad ?? '', 5)}</b></span>
+              <span>${b.verif.etiquetaTeo ?? 'Teoría'} <b>${fmtSI(b.verif.teo, b.verif.unidad ?? '', 5)}</b></span>
+              <span class="cq-err">${esModelo ? 'diferencia' : 'error'} ${e < 1e-3 ? '< 0,001' : fmt(e, 2)} %${porEscala ? ` de ${b.verif.escalaNombre ?? 'la escala'}` : ''}</span></div>`;
           }
           return h + '</div>';
         }).join('');

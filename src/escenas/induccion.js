@@ -48,7 +48,8 @@ export default {
 // ═══════════════════════ Imán que atraviesa una bobina ═══════════════════════
 function crearIman(ctx) {
   const { raiz, panel, hud } = ctx;
-  ctx.enfocar([17, -25, 5], [0, 0, -0.5]);
+  // El imán parte de z = 9 cm (su extremo superior llega a 11 cm): la vista debe abarcar de −11 a +12 cm.
+  ctx.enfocar([21, -31, 8], [0, 0, 1]);
   ctx.rejilla({ paso: 1, radio: 14, z: -11.2 });
   hud.leyenda([
     { color: '#ef4444', texto: 'Polo norte' }, { color: '#38bdf8', texto: 'Campo B del imán', linea: true },

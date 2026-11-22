@@ -1,7 +1,7 @@
 // Pruebas del motor físico: cada resultado numérico se compara con la fórmula analítica.
 // Uso: node pruebas/fisica.test.mjs   (termina con error si alguna prueba falla)
 
-import { potencial, trabajoNumerico, distribuciones, campoEsferaCoulombDirecto, campoCilindroCoulombDirecto } from '../src/fisica/electrostatica.js';
+import { potencial, trabajoNumerico, potencialNumerico, distribuciones, campoEsferaCoulombDirecto, campoCilindroCoulombDirecto } from '../src/fisica/electrostatica.js';
 import { crearConductor, campoB, flujoPorCirculacion, puntosEspira, puntosSolenoide, puntosRecta, analitico, unirConductores } from '../src/fisica/magnetostatica.js';
 import { pasoBoris } from '../src/fisica/integradores.js';
 import { QE, ME } from '../src/fisica/constantes.js';
@@ -40,6 +40,12 @@ verificar('Flujo: ∮A·dl vs ∫B·dA', phiA, phiS, 0.05);
 const cargas = [{ x: 0, y: 0, z: 0, q: 5e-9 }, { x: 0.03, y: 0, z: 0, q: -3e-9 }];
 const A = [0.01, 0.02, 0], Bp = [-0.02, 0.01, 0.01];
 verificar('Trabajo ∫E·dl vs q0(VA − VB)', trabajoNumerico(cargas, 1e-9, A, Bp), 1e-9 * (potencial(cargas, ...A) - potencial(cargas, ...Bp)), 1e-4);
+verificar('V_P = ∫E·dl hasta el infinito (punto general)', potencialNumerico(cargas, A), potencial(cargas, ...A), 0.01);
+// Dipolo ±5 nC a 6 cm y P en la mediatriz: V = 0 exacto. Se compara |V_num| con la escala Σ|kq/r|.
+const dipolo = [{ x: -0.03, y: 0, z: 0, q: 5e-9 }, { x: 0.03, y: 0, z: 0, q: -5e-9 }];
+const Pm = [0, -0.04, 0];
+const escalaDip = dipolo.reduce((s, c) => s + (8.9875517923e9 * Math.abs(c.q)) / Math.hypot(Pm[0] - c.x, Pm[1] - c.y, Pm[2] - c.z), 0);
+verificar('Dipolo, mediatriz: |V_num|/Σ|Vᵢ| ≈ 0', 1 + Math.abs(potencialNumerico(dipolo, Pm, [50, 37, 21])) / escalaDip, 1, 0.01);
 
 // Gauss frente a Coulomb directo
 const d = distribuciones.esferaParabolica(1e-6, 0.1);

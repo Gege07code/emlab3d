@@ -69,6 +69,25 @@ export function trabajoNumerico(cargas, q0, A, B, n = 400) {
   return (q0 * suma) / 3;
 }
 
+/**
+ * Potencial en P calculado NUMÉRICAMENTE como V_P = −∫_∞^P E·dl = ∫_P^∞ E·dl, por una recta
+ * que sale de P en la dirección `dir`. La recta se divide en tramos que crecen en progresión
+ * geométrica (1 mm, 3 mm, 9 mm…): son finos cerca de las cargas, donde E cambia rápido, y
+ * gruesos lejos. El resto, de `distancia` al infinito, se suma con k·Σq/r (campo casi coulombiano).
+ */
+export function potencialNumerico(cargas, P, dir = [0.73, 0.54, 0.31], distancia = 100, pasosPorTramo = 200) {
+  const m = Math.hypot(...dir);
+  const u = dir.map((c) => c / m);
+  const punto = (d) => [P[0] + d * u[0], P[1] + d * u[1], P[2] + d * u[2]];
+  let V = 0, d0 = 0, d1 = 1e-3;
+  while (d0 < distancia) {
+    d1 = Math.min(distancia, d0 === 0 ? 1e-3 : d0 * 3);
+    V += trabajoNumerico(cargas, 1, punto(d0), punto(d1), pasosPorTramo);
+    d0 = d1;
+  }
+  return V + potencial(cargas, ...punto(distancia));
+}
+
 // ───────────── Distribuciones con simetría (ley de Gauss) ─────────────
 
 /**

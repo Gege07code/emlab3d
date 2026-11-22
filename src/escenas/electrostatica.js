@@ -2,7 +2,7 @@
 // Unidades de escena: 1 unidad = 1 cm. Cargas en nC, masas en gramos (como bolitas de laboratorio).
 
 import * as THREE from 'three';
-import { campoE, potencial, energiaSistema, trabajoNumerico } from '../fisica/electrostatica.js';
+import { campoE, potencial, energiaSistema, trabajoNumerico, potencialNumerico } from '../fisica/electrostatica.js';
 import { K } from '../fisica/constantes.js';
 import { trazarLinea, puntosFibonacci, pasoBoris } from '../fisica/integradores.js';
 import { CampoFlechas, LineasCampo, MapaPlano, FlujoParticulas, Estela } from '../visual/campos.js';
@@ -351,6 +351,8 @@ export default {
       const n = cargas.length;
       if (!n) { cuaderno.mostrar([{ texto: 'No hay cargas en la escena.' }]); return; }
       const rP = cargas.map((c) => Math.hypot(sonda.x - c.x, sonda.y - c.y, sonda.z - c.z) * CM);
+      // Escala del potencial en un punto: Σ|k qᵢ / rᵢ|. Sirve de referencia del error cuando V ≈ 0.
+      const escalaV = (p) => cargas.reduce((s, c) => s + (K * Math.abs(c.q * NC)) / (Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) * CM), 0);
       const muestra = cargas.slice(0, 3);
       bloques.push({
         titulo: `Campo eléctrico en P (superposición de ${n} carga${n > 1 ? 's' : ''})`,
@@ -364,16 +366,13 @@ export default {
         resultado: `\\vec E_P=(${tex(Ep[0], 3)};\\ ${tex(Ep[1], 3)};\\ ${tex(Ep[2], 3)})\\,\\mathrm{V/m},\\quad |\\vec E_P|=${texSI(magP, 'V/m', 4)}`,
       });
       // verificación: potencial por integral de línea numérica desde el infinito
-      const dir = [sonda.x, sonda.y, sonda.z];
-      const lejos = [sonda.x * CM + 50, sonda.y * CM + 37, sonda.z * CM + 21];
-      const Vnum = trabajoNumerico(cargasSI, 1, [sonda.x * CM, sonda.y * CM, sonda.z * CM], lejos, 4000) + potencial(cargasSI, ...lejos);
-      void dir;
+      const Vnum = potencialNumerico(cargasSI, [sonda.x * CM, sonda.y * CM, sonda.z * CM], [50, 37, 21]);
       bloques.push({
         titulo: 'Potencial en P',
         formula: 'V_P=\\sum_i k\\,\\frac{q_i}{r_i}',
         reemplazo: muestra.map((c, i) => `V_{${i + 1}}=\\frac{(8{,}988\\times10^{9})(${tex(c.q * NC, 3)})}{${tex(rP[i], 3)}}=${texSI(K * c.q * NC / rP[i], 'V', 3)}`).join('\\\\'),
         resultado: `V_P=${texSI(VP, 'V', 4)}`,
-        verif: { etiqueta: 'Verificación: V_P = −∫ E·dl desde el infinito (Simpson, 4000 pasos)', sim: Vnum, teo: VP, unidad: 'V', tolerancia: 0.5 },
+        verif: { etiqueta: 'Verificación: V_P = −∫ E·dl desde el infinito (Simpson en tramos geométricos)', sim: Vnum, teo: VP, unidad: 'V', tolerancia: 0.5, escala: escalaV(sonda), escalaNombre: 'Σ|Vᵢ|' },
       });
       if (conf.trabajo) {
         const VB = Ven(puntoB);
@@ -385,7 +384,7 @@ export default {
           formula: 'W_{P\\to B}=q_0\\,(V_P-V_B)',
           reemplazo: `W=(1\\times10^{-9})\\,(${tex(VP, 4)}-(${tex(VB, 4)}))`,
           resultado: `W_{P\\to B}=${texSI(q0 * (VP - VB), 'J', 4)}`,
-          verif: { etiqueta: 'Verificación: W = q₀ ∫ E·dl por la recta PB', sim: Wn, teo: q0 * (VP - VB), unidad: 'J', tolerancia: 0.5 },
+          verif: { etiqueta: 'Verificación: W = q₀ ∫ E·dl por la recta PB', sim: Wn, teo: q0 * (VP - VB), unidad: 'J', tolerancia: 0.5, escala: q0 * (escalaV(sonda) + escalaV(puntoB)), escalaNombre: 'q₀(Σ|Vᵢ(P)| + Σ|Vᵢ(B)|)' },
         });
       }
       cuaderno.mostrar(bloques);

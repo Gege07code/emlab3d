@@ -65,11 +65,22 @@ export function texSI(v, unidad = '', cifras = 3) {
   return `${tex(v, cifras)}\\,\\mathrm{${unidad}}`;
 }
 
-/** Error porcentual relativo. */
-export function errorPct(sim, teo) {
+/** ¿El error se mide contra la escala? Solo si la teoría es casi nula: menor que 1 % de la escala. */
+export function usaEscala(teo, escala = 0) {
+  return Math.abs(escala) > 0 && Math.abs(teo) < 0.01 * Math.abs(escala);
+}
+
+/**
+ * Error porcentual relativo.
+ * `escala` (opcional) es la magnitud típica del problema. Si la teoría es casi nula (por ejemplo
+ * V = 0 en la mediatriz de un dipolo), el error se mide respecto de la escala: dividir entre un
+ * valor nulo daría un error falso de 100 %.
+ */
+export function errorPct(sim, teo, escala = 0) {
   if (!isFinite(sim) || !isFinite(teo)) return NaN;
-  if (teo === 0) return sim === 0 ? 0 : 100;
-  return (100 * Math.abs(sim - teo)) / Math.abs(teo);
+  const ref = usaEscala(teo, escala) ? Math.abs(escala) : Math.abs(teo);
+  if (ref === 0) return sim === 0 ? 0 : 100;
+  return (100 * Math.abs(sim - teo)) / ref;
 }
 
 /** Lee un número escrito por el usuario aceptando coma o punto y notación 1e-3. */

@@ -9,7 +9,10 @@ import { Panel } from './ui.js';
 import { Interaccion } from './interaccion.js';
 import { fmt } from './formato.js';
 
-const VERT_REJILLA = `varying vec3 vPos; void main(){ vPos = (modelMatrix*vec4(position,1.0)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vPos,1.0);} `;
+/** Relación ancho/alto del visor para la que están pensadas las vistas iniciales de las escenas. */
+const ASPECTO_REFERENCIA = 0.95;
+
+const VERT_REJILLA =`varying vec3 vPos; void main(){ vPos = (modelMatrix*vec4(position,1.0)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vPos,1.0);} `;
 const FRAG_REJILLA = `
 varying vec3 vPos; uniform float uPaso; uniform float uRadio; uniform vec3 uColor; uniform float uOpacidad;
 float lin(vec2 c){ vec2 g = abs(fract(c-0.5)-0.5)/fwidth(c); return 1.0-min(min(g.x,g.y),1.0); }
@@ -198,8 +201,15 @@ export class App {
     this.vista2D = false;
     this.controles.enableRotate = true;
     this.hudEl.querySelector('.txt-vista').textContent = '2D';
-    this.camara.position.set(...this.vistaInicial.pos);
-    this.controles.target.set(...this.vistaInicial.objetivo);
+    // Las vistas iniciales están pensadas para un visor casi cuadrado. En un visor más angosto
+    // (celular en vertical) el campo de visión horizontal se reduce: la cámara se aleja en
+    // proporción para que no se corten los extremos de la escena.
+    const asp = this.camara.aspect || 1;
+    const alejar = asp < ASPECTO_REFERENCIA ? Math.min(1.9, ASPECTO_REFERENCIA / asp) : 1;
+    const [ox, oy, oz] = this.vistaInicial.objetivo;
+    const [px, py, pz] = this.vistaInicial.pos;
+    this.camara.position.set(ox + (px - ox) * alejar, oy + (py - oy) * alejar, oz + (pz - oz) * alejar);
+    this.controles.target.set(ox, oy, oz);
     this.controles.update();
   }
 
