@@ -172,8 +172,49 @@ export default {
 
     ajustar();
 
+    // ── Ejercicio guiado P1-5 ──
+    let barrido = false;   // el desfase φ recorre 0° → 360° solo
+    const Ii = (e) => (e * e) / (2 * MU0 * C);
+    const vistaO = [[4, -19, 9], [0, 0, 0]];
+    const fijarDos = (phi, sentido) => { barrido = false; cSen.fijar(sentido); cPhi.fijar(phi); };
+    const pasos = esEj ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Dos ondas planas polarizadas en $y$ viajan por el eje $x$: $E_{10}=${tex(conf.E10, 3)}$ V/m y $E_{20}=${tex(conf.E20, 3)}$ V/m, con un desfase $\\varphi$. La curva naranja es la onda resultante; las finas, cada onda por separado. Las flechas doradas son el vector de Poynting.`,
+        camara: vistaO, alEntrar: () => fijarDos(0, 'mismo'),
+      },
+      {
+        titulo: 'a) Poynting de la onda resultante (mismo sentido)',
+        texto: () => `Los campos se suman: $E_y=E_1+E_2$ y $B_z=E_y/c$. Entonces $$\\vec S=\\frac{1}{\\mu_0}\\vec E\\times\\vec B=\\frac{E_y^2}{\\mu_0 c}\\,\\hat x$$ Siempre apunta en $+x$: la energía viaja con la onda.`,
+        camara: [[2, -12, 6], [2, 0, 0]], alEntrar: () => fijarDos(0, 'mismo'),
+      },
+      {
+        titulo: 'b) Intensidad: depende del desfase',
+        texto: () => `Promediando en el tiempo: $$I=\\langle S\\rangle=\\frac{E_{10}^2+E_{20}^2+2E_{10}E_{20}\\cos\\varphi}{2\\mu_0c}$$ Ahora $\\varphi$ recorre de 0° a 360°: mira cómo cambia la amplitud de la onda resultante y el punto sobre la curva $I(\\varphi)$ en la pestaña Gráficas.`,
+        camara: vistaO, alEntrar: () => { fijarDos(0, 'mismo'); barrido = true; ctx.panel.mostrarHoja('graficas'); },
+      },
+      {
+        titulo: 'Interferencia constructiva y destructiva',
+        texto: () => `Con $\\varphi=0$: $I_{max}=\\frac{(E_{10}+E_{20})^2}{2\\mu_0c}=${texSI(Ii(conf.E10 + conf.E20), 'W/m^2', 4)}$. Con $\\varphi=180^{\\circ}$ (ahora): $$I_{min}=\\frac{(E_{10}-E_{20})^2}{2\\mu_0c}=${texSI(Ii(conf.E10 - conf.E20), 'W/m^2', 4)}$$`,
+        camara: vistaO, alEntrar: () => fijarDos(180, 'mismo'),
+      },
+      {
+        titulo: 'c) Ondas en sentidos opuestos',
+        texto: () => `Si la segunda onda viaja hacia $-x$, $B_2$ cambia de signo. Se forma una onda estacionaria parcial, y el término cruzado se anula al promediar: $$\\langle S\\rangle=\\frac{E_{10}^2-E_{20}^2}{2\\mu_0c}=${texSI(Ii(conf.E10) - Ii(conf.E20), 'W/m^2', 4)}$$ Ya no depende de $\\varphi$: fluye en neto la energía de la onda más fuerte.`,
+        camara: [[0, -16, 12], [0, 0, 0]], alEntrar: () => fijarDos(0, 'opuesto'),
+      },
+      {
+        titulo: 'Verificación independiente',
+        texto: 'El cuaderno no usa la fórmula de la intensidad: promedia numéricamente $S(t)$ con 2000 muestras en un período y la compara con la expresión analítica. El error es menor a 0,001 %.',
+        camara: vistaO, alEntrar: () => { fijarDos(60, 'mismo'); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+    ] : null;
+
     return {
+      pasos,
+      alCerrarGuia: () => { barrido = false; },
       actualizar(dt) {
+        if (barrido) cPhi.fijar((conf.phi + (dt || 1 / 60) * 40) % 360);
         t += dt;
         const wt = 2 * Math.PI * F_VIS * t;
         // escala visual de los campos

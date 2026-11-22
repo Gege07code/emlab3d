@@ -98,7 +98,44 @@ export default {
     /** Velocidad de deriva (Stokes) con carga de saturación por campo: w = 2 ε0 a E_carga E / η. */
     const deriva = (rcm) => (c.V0 > 0 && E(c.Rc) >= c.Ec ? (2 * EPS0 * (c.dp * 0.5e-6) * E(rcm) * E(rcm)) / ETA_AIRE : 0);
 
+    // ── Ejercicio guiado P1-2 ──
+    const V0c = () => c.Ec * c.Rc * 0.01 * Ln();
+    const vistaP = [[30, -48, 10], [0, 0, 0]];
+    const pasos = op.ejercicio ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Un cilindro metálico de radio $R_p=${tex(c.Rp, 3)}$ cm, a tierra, tiene en su eje un alambre de radio $R_c=${tex(c.Rc, 3)}$ cm a potencial $V_0$. El humo sube por dentro con el gas. Con $V_0=20$ kV el aire no se ioniza: el humo (gris) sale sin cargarse.`,
+        camara: vistaP, alEntrar: () => { sV.fijar(20e3); cuenta.entran = cuenta.capturadas = cuenta.salen = 0; },
+      },
+      {
+        titulo: '1 · Campo entre el alambre y el cilindro',
+        texto: () => `Por Gauss con simetría cilíndrica, $E=\\dfrac{\\lambda}{2\\pi\\varepsilon_0 r}$. Integrando de $R_c$ a $R_p$: $$V_0=\\frac{\\lambda}{2\\pi\\varepsilon_0}\\ln\\frac{R_p}{R_c}\\;\\Rightarrow\\;E(r)=\\frac{V_0}{r\\ln(R_p/R_c)}$$ El campo es máximo junto al alambre, donde $r$ es mínimo (gráfica $E(r)$).`,
+        camara: [[8, -14, 13], [0, 0, 11]], alEntrar: () => ctx.panel.mostrarHoja('graficas'),
+      },
+      {
+        titulo: '2 · Voltaje de corona',
+        texto: () => `El aire se ioniza cuando el campo en la superficie del alambre alcanza la rigidez dieléctrica $E_c=3\\times10^6$ V/m: $$V_0=E_cR_c\\ln\\frac{R_p}{R_c}=(3\\times10^6)(${tex(c.Rc * 0.01, 3)})\\ln\\frac{${tex(c.Rp, 3)}}{${tex(c.Rc, 3)}}=${texSI(V0c(), 'V', 3)}$$ Ahora el alambre está a ese voltaje: aparece la corona (brillo violeta).`,
+        camara: [[6, -10, 15], [0, 0, 12]], alEntrar: () => { ctx.panel.mostrarHoja('parametros'); sV.fijar(V0c() * 1.001); },
+      },
+      {
+        titulo: '3 · El precipitador en acción',
+        texto: () => `Los iones de la corona cargan las partículas de humo (naranja). El campo las empuja hacia la pared a tierra con una velocidad de deriva de Stokes $w=\\dfrac{2\\varepsilon_0 aE^2}{\\eta}$ y quedan atrapadas (pardas). Mira el porcentaje de partículas capturadas en «Humo».`,
+        camara: vistaP, alEntrar: () => { sV.fijar(Math.max(c.V0, V0c() * 1.25)); cuenta.entran = cuenta.capturadas = cuenta.salen = 0; },
+      },
+      {
+        titulo: '4 · Pintado electrostático',
+        texto: 'Es el mismo principio: las gotas de pintura se cargan al salir de la pistola y la pieza metálica, a tierra, las atrae. Las líneas de campo llegan también a las caras ocultas, así que la pintura «envuelve» la pieza y se desperdicia mucho menos.',
+        camara: [[20, -30, -6], [0, 0, -4]],
+      },
+      {
+        titulo: 'Verificación independiente',
+        texto: 'El cuaderno no usa la fórmula con logaritmo: integra numéricamente $\\int_{R_c}^{R_p}E\\,dr$ con la regla de Simpson (2000 pasos) y compara el resultado con $V_0$. El error es menor a 0,001 %.',
+        camara: vistaP, alEntrar: () => ctx.panel.mostrarHoja('cuaderno'),
+      },
+    ] : null;
+
     return {
+      pasos,
       actualizar(dt) {
         const h = dt * c.escalaT;
         const escR = c.Rp / ESC;

@@ -368,7 +368,45 @@ function crearElectroiman(ctx, op) {
     ]);
   }
   recalcular();
+
+  // ── Ejercicio guiado P2-2 ──
+  const vistaH = [[45, -105, 10], [0, 0, -28]];
+  const pegar = () => { est.zBarra = 0; est.vBarra = 0; };
+  const pasos = op.ejercicio === 'P2-2' ? [
+    {
+      titulo: 'El problema',
+      texto: () => `Un electroimán de herradura con $N=${c.N}$ vueltas debe levantar una barra de hierro con una carga total de ${fmt(c.m, 4)} kg. Entre la herradura y la barra hay dos entrehierros de $h=${tex(c.h, 3)}$ mm. ¿Qué corriente se necesita?`,
+      camara: vistaH, alEntrar: () => { sI.fijar(90); pegar(); },
+    },
+    {
+      titulo: '1 · Fuerza en los entrehierros',
+      texto: () => `Cada entrehierro de área $S$ ejerce $F=\\dfrac{B^2S}{2\\mu_0}$; son dos. Igualando al peso: $$\\frac{B^2S}{\\mu_0}=mg\\;\\Rightarrow\\;B=\\sqrt{\\frac{\\mu_0 mg}{S}}=${tex(r.Breq, 4)}\\ \\mathrm T$$ con $S=(0{,}09)(0{,}12)=0{,}0108$ m².`,
+      camara: [[30, -60, -30], [0, 0, -34]], alEntrar: pegar,
+    },
+    {
+      titulo: '2 · Ley de Ampère en el circuito magnético',
+      texto: () => `La fuerza magnetomotriz se reparte entre el hierro de la herradura, los dos entrehierros y la barra: $$NI=H_1l_{Fe}+H_0(2h)+H_2l_2=${tex(r.NIreq, 5)}\\ \\mathrm{A{\\cdot}v}\\;\\Rightarrow\\;I=${tex(r.Ireq, 4)}\\ \\mathrm A$$ Casi toda la fmm se gasta en los 18 mm de aire.`,
+      camara: [[-40, -70, -10], [-17, 0, -16]], alEntrar: pegar,
+    },
+    {
+      titulo: '3 · Con menos corriente, la barra se cae',
+      texto: () => `Con $I=80$ A la fuerza magnética es $${texSI(r.F, 'N', 4)}$, menor que el peso ($${texSI(r.peso, 'N', 4)}$): la barra se suelta. Como $F\\propto B^2\\propto I^2$, un 8 % menos de corriente da un 15 % menos de fuerza.`,
+      camara: [[60, -120, -20], [0, 0, -40]], alEntrar: () => { pegar(); sI.fijar(80); },
+    },
+    {
+      titulo: '4 · Con la corriente calculada, la levanta',
+      texto: () => `Con $I=${tex(c.I, 4)}$ A, apenas por encima de los ${fmt(r.Ireq, 4)} A calculados, la fuerza ($${texSI(r.F, 'N', 4)}$) supera al peso y la barra queda pegada.`,
+      camara: vistaH, alEntrar: () => { sI.fijar(Math.ceil(r.Ireq * 10) / 10 + 0.1); pegar(); },
+    },
+    {
+      titulo: 'Verificación independiente',
+      texto: 'El cuaderno calcula la fuerza de otra manera, por <b>trabajo virtual</b>: deriva numéricamente la energía magnética $W=\\tfrac12\\Phi^2\\mathcal R$ respecto del espesor del entrehierro. Coincide con $B^2S/\\mu_0$ con un error menor a 0,001 %.',
+      camara: vistaH, alEntrar: () => ctx.panel.mostrarHoja('cuaderno'),
+    },
+  ] : null;
+
   return {
+    pasos,
     actualizar(dt) {
       const levanta = r.F >= r.peso;
       if (levanta && est.zBarra > -0.5) { est.zBarra = 0; est.vBarra = 0; }
@@ -471,5 +509,47 @@ function crearToroide(ctx, op) {
     ]);
   }
   construir();
-  return { actualizar(dt) { flujo.actualizar(dt, 4); grupo.rotation.z += dt * 0.05; flujo.rotation.z = grupo.rotation.z; } };
+
+  // ── Ejercicio guiado del parcial ──
+  // camino medio de Ampère (circunferencia de radio (a + b)/2), resaltado durante la guía
+  const matCamino = new THREE.MeshBasicMaterial({ color: PALETA.acento });
+  const camino = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 160), matCamino);
+  camino.visible = false;
+  raiz.add(camino);
+  const verCamino = (si) => { camino.visible = si; camino.scale.set((c.a + c.b) / 2, (c.a + c.b) / 2, 1); };
+  const rT = () => toroide({ a: c.a * CM, b: c.b * CM, mur: c.mur, N: c.N, I: c.I });
+  const vistaT = [[10, -20, 15], [0, 0, 0]];
+  const pasos = op.ejercicio === 'Parcial' ? [
+    {
+      titulo: 'El problema',
+      texto: () => `Un toroide de radios $a=${tex(c.a, 3)}$ cm y $b=${tex(c.b, 3)}$ cm, $\\mu_r=${tex(c.mur, 4)}$ y $N=${c.N}$ vueltas. Se pide la reluctancia suponiendo que el campo es uniforme en la sección (circular, de diámetro $b-a$).`,
+      camara: vistaT, alEntrar: () => verCamino(false),
+    },
+    {
+      titulo: '1 · Ley de Ampère en el camino medio',
+      texto: () => `Sobre la circunferencia de radio $r=\\frac{a+b}{2}=${tex((c.a + c.b) / 2, 3)}$ cm (resaltada): $$\\oint\\vec H\\cdot d\\vec l=NI\\;\\Rightarrow\\;H(2\\pi r)=NI$$`,
+      camara: [[0, -1, 26], [0, 0, 0]], alEntrar: () => verCamino(true),
+    },
+    {
+      titulo: '2 · Reluctancia con campo uniforme',
+      texto: () => `Con $\\Phi=\\mu HS$ y $S=\\frac{\\pi(b-a)^2}{4}$: $$\\mathcal R=\\frac{NI}{\\Phi}=\\frac{2\\pi r}{\\mu S}=\\frac{4(a+b)}{\\mu(b-a)^2}=${tex(rT().Raprox, 5)}\\ \\mathrm{A{\\cdot}v/Wb}$$`,
+      camara: vistaT, alEntrar: () => verCamino(true),
+    },
+    {
+      titulo: '3 · ¿Es realmente uniforme el campo?',
+      texto: () => `No: $H=\\dfrac{NI}{2\\pi\\rho}$ es mayor en el borde interior. Las partículas de flujo de adentro van más rápido, y la gráfica de la pestaña Gráficas compara $B(\\rho)$ exacto con el supuesto uniforme. Integrando el flujo exacto: $\\mathcal R_{exacta}=${tex(rT().Rexacta, 5)}$, un ${fmt((100 * Math.abs(rT().Raprox - rT().Rexacta)) / rT().Rexacta, 2)} % de diferencia.`,
+      camara: [[6, -12, 6], [6, 0, 0]], alEntrar: () => { verCamino(false); ctx.panel.mostrarHoja('graficas'); },
+    },
+    {
+      titulo: 'Conclusión',
+      texto: 'La suposición del parcial es buena cuando el toroide es delgado ($b-a\\ll a+b$). Prueba a cambiar $a$ y $b$: cuanto más grueso es el toroide, más se separan las dos reluctancias (pestaña Cuaderno).',
+      camara: vistaT, alEntrar: () => { verCamino(false); ctx.panel.mostrarHoja('cuaderno'); },
+    },
+  ] : null;
+
+  return {
+    pasos,
+    alCerrarGuia: () => verCamino(false),
+    actualizar(dt) { flujo.actualizar(dt, 4); grupo.rotation.z += dt * 0.05; flujo.rotation.z = grupo.rotation.z; },
+  };
 }

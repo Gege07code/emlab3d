@@ -376,8 +376,45 @@ export default {
       },
     ] : null;
 
+    // ── Ejercicio guiado P1-4 (cilindro con ρ = a·r) ──
+    const vistaC = [[15, -24, 13], [0, 0, 0]];
+    const aSI = () => conf.a * 1e-6;
+    const pasosCil = op.ejercicio === 'P1-4' ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Un cilindro infinito de radio $R=${tex(conf.R, 3)}$ cm tiene densidad $\\rho=a\\,r$ con $a=${tex(conf.a, 3)}\\ \\mu\\mathrm{C/m^4}$: es nula en el eje y máxima en la superficie (la nube de puntos es más densa hacia el borde). La superficie gaussiana es un cilindro coaxial de radio $r$ y altura $h$.`,
+        camara: vistaC, alEntrar: () => irRadio(conf.R * 0.6),
+      },
+      {
+        titulo: 'a) Carga dentro de un cilindro de radio r',
+        texto: () => `Con capas cilíndricas $dV=2\\pi r'h\\,dr'$: $$Q=\\int_0^r a\\,r'\\,2\\pi r'h\\,dr'=\\frac{2\\pi a h r^3}{3}$$ La carga crece como $r^3$: los puntos iluminados son los que encierra la superficie gaussiana.`,
+        camara: [[12, -19, 10], [0, 0, 0]], alEntrar: () => irRadio(conf.R / 2),
+      },
+      {
+        titulo: 'b) Campo dentro (r < R)',
+        texto: () => `Las tapas no aportan flujo ($\\vec E$ es radial); solo la cara lateral: $$E\\,(2\\pi r h)=\\frac{2\\pi a h r^3}{3\\varepsilon_0}\\;\\Rightarrow\\;E=\\frac{a\\,r^2}{3\\varepsilon_0}$$ En $r=R/2$: $E=${texSI(modelo.E(cm(conf.R / 2)), 'V/m', 4)}$.`,
+        camara: [[12, -19, 10], [0, 0, 0]], alEntrar: () => irRadio(conf.R / 2),
+      },
+      {
+        titulo: 'b) Campo fuera (r > R) y máximo',
+        texto: () => `Fuera, la carga encerrada es la de todo el cilindro: $$E=\\frac{a R^3}{3\\varepsilon_0\\,r}$$ Decae como $1/r$, como el de un hilo. El máximo está en la superficie: $E(R)=\\frac{aR^2}{3\\varepsilon_0}=${texSI(modelo.E(cm(conf.R)), 'V/m', 4)}$.`,
+        camara: [[20, -30, 15], [0, 0, 0]], alEntrar: () => irRadio(conf.R * 1.8),
+      },
+      {
+        titulo: 'c) Potencial con V(0) = 0',
+        texto: () => `En un cilindro infinito $V$ no tiende a cero en el infinito, por eso la referencia es el eje: $$V(r)=-\\int_0^r E\\,dr=-\\frac{a\\,r^3}{9\\varepsilon_0}\\;\\Rightarrow\\;V(R)=-\\frac{aR^3}{9\\varepsilon_0}=${texSI(modelo.V(cm(conf.R)), 'V', 4)}$$ Fuera: $V=V(R)-\\frac{aR^3}{3\\varepsilon_0}\\ln\\frac{r}{R}$. Las curvas están en la pestaña Gráficas.`,
+        camara: vistaC, alEntrar: () => { irRadio(conf.R); ctx.panel.mostrarHoja('graficas'); },
+      },
+      {
+        titulo: 'Verificación independiente',
+        texto: 'Los puntos de la gráfica de $E(r)$ suman el campo de 19 200 hilos de carga paralelos que forman el cilindro (superposición, sin usar Gauss). Coinciden con la curva de Gauss; el error está en el cuaderno.',
+        camara: vistaC, alEntrar: () => { irRadio(conf.R * 1.3); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+    ] : null;
+    void aSI;
+
     return {
-      pasos,
+      pasos: pasos ?? pasosCil,
       alCerrarGuia: () => { radioObjetivo = null; },
       actualizar(dt) {
         if (radioObjetivo !== null) {

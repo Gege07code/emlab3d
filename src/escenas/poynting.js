@@ -114,7 +114,45 @@ export default {
     }
 
     construir();
+
+    // ── Ejercicio guiado P2-3 ──
+    const Rres = () => (c.L * CM) / (MATERIALES[c.mat].s * Math.PI * (c.a * CM) ** 2);
+    const vistaP = [[9, -15, 6], [0, 0, 0]];
+    const pasos = op.ejercicio ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Un resistor cilíndrico de radio $a=${tex(c.a, 3)}$ cm y longitud $L=${tex(c.L, 3)}$ cm (${MATERIALES[c.mat].texto}) conduce una corriente alterna de valor eficaz $I_{ef}=${tex(c.Ief, 3)}$ A y frecuencia muy baja. ¿Por dónde entra la energía que se convierte en calor?`,
+        camara: vistaP,
+      },
+      {
+        titulo: '1 · Campo eléctrico dentro del resistor',
+        texto: () => `La corriente es uniforme: $J=\\dfrac{i}{\\pi a^2}$, y por la ley de Ohm $$\\vec E=\\frac{\\vec J}{\\sigma}=\\frac{i}{\\sigma\\pi a^2}\\,\\hat z$$ Son las flechas naranjas, a lo largo del resistor. Cambian de sentido con la corriente.`,
+        camara: [[5, -9, 3], [0, 0, 0]],
+      },
+      {
+        titulo: '2 · Campo magnético en la superficie',
+        texto: () => 'Por la ley de Ampère sobre una circunferencia de radio $a$: $$H(2\\pi a)=i\\;\\Rightarrow\\;\\vec H=\\frac{i}{2\\pi a}\\,\\hat\\varphi$$ Son las flechas azules, que rodean al resistor.',
+        camara: [[3, -6, 6], [0, 0, 1]],
+      },
+      {
+        titulo: '3 · El vector de Poynting apunta hacia adentro',
+        texto: () => `$\\vec S=\\vec E\\times\\vec H$ con $\\hat z\\times\\hat\\varphi=-\\hat r$: la energía <b>entra desde afuera, por la superficie lateral</b>, no viaja «por dentro del cable». Las flechas doradas fluyen hacia el resistor más rápido cuanto mayor es la potencia, y se detienen cuando $i=0$. $$|S|=EH=\\frac{i^2}{2\\sigma\\pi^2a^3}$$`,
+        camara: [[12, -18, 10], [0, 0, 0]],
+      },
+      {
+        titulo: '4 · Balance de energía',
+        texto: () => `Integrando sobre la superficie lateral ($2\\pi aL$; por las tapas no entra nada): $$P=\\oint\\vec S\\cdot d\\vec A=\\frac{i^2}{2\\sigma\\pi^2a^3}(2\\pi aL)=i^2\\frac{L}{\\sigma\\pi a^2}=i^2R$$ Todo lo que entra se disipa como calor. En promedio: $\\langle P\\rangle=I_{ef}^2R=${texSI(c.Ief ** 2 * Rres(), 'W', 4)}$. Mira la gráfica de potencia en el tiempo.`,
+        camara: vistaP, alEntrar: () => ctx.panel.mostrarHoja('graficas'),
+      },
+      {
+        titulo: 'Verificación independiente',
+        texto: 'El simulador no usa $i^2R$ para el flujo de energía: integra numéricamente $\\vec S\\cdot d\\vec A$ sobre 2880 elementos de la superficie, con los campos $\\vec E$ y $\\vec H$ en cada uno. El resultado coincide con $i^2R$ en todo instante (pestaña Cuaderno).',
+        camara: vistaP, alEntrar: () => ctx.panel.mostrarHoja('cuaderno'),
+      },
+    ] : null;
+
     return {
+      pasos,
       actualizar(dt) {
         t += dt;
         const sigma = MATERIALES[c.mat].s, a = c.a * CM, L = c.L * CM;

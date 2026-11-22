@@ -9,7 +9,7 @@ import { CampoFlechas, LineasCampo, MapaPlano, FlujoParticulas, Estela } from '.
 import { CargaVisual, Flecha, crearEtiqueta } from '../visual/objetos.js';
 import { escalaLog, escalaLogSigno, mapaDivergente } from '../visual/colores.js';
 import { marcasLogSigno } from '../nucleo/barracolor.js';
-import { tema } from '../nucleo/tema.js';
+import { tema, colorNum } from '../nucleo/tema.js';
 import { rampaE, crearSonda, textoTiempo } from './comun.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 
@@ -498,7 +498,52 @@ export default {
     bVis.visible = lineaPB.visible = conf.trabajo;
     flechas.malla.visible = false;
 
+    // ── Ejercicio guiado P1-1 ──
+    // esfera gaussiana auxiliar centrada en la carga y que pasa por P
+    const esfG = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.MeshBasicMaterial({ color: colorNum(0x5eead4), transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+    esfG.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(1, 24, 12)), new THREE.LineBasicMaterial({ color: colorNum(0x5eead4), transparent: true, opacity: 0.45 })));
+    esfG.visible = false;
+    raiz.add(esfG);
+    const verEsfera = (si) => { esfG.visible = si; const c0 = cargas[0]; if (c0) { esfG.position.set(c0.x, c0.y, c0.z); esfG.scale.setScalar(Math.max(0.3, sonda.distanceTo(c0.vis.position))); } };
+    const q1 = () => cargas[0]?.q ?? 0;
+    const rP = () => (cargas[0] ? sonda.distanceTo(cargas[0].vis.position) * CM : 1);
+    const vistaE = [[7, -17, 13], [0, 0, 0]];
+    const pasos = esEjercicio ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Una carga $q=${tex(q1(), 3)}$ nC está en el origen. Partimos de la primera ecuación de Maxwell, $\\nabla\\cdot\\vec E=\\rho/\\varepsilon_0$, para obtener el campo, el potencial y el trabajo. La sonda $P$ y el punto $B$ se pueden arrastrar.`,
+        camara: vistaE, alEntrar: () => verEsfera(false),
+      },
+      {
+        titulo: '1 · Teorema de la divergencia: ley de Gauss',
+        texto: () => `Integrando sobre el volumen y aplicando el teorema de la divergencia: $$\\oint_S\\vec E\\cdot d\\vec A=\\frac{q}{\\varepsilon_0}$$ Elegimos como superficie una esfera centrada en $q$ que pasa por $P$ (radio $r=${tex(rP() / CM, 3)}$ cm). Por simetría, $\\vec E$ es radial y de igual módulo en toda la esfera.`,
+        camara: [[8, -14, 10], [0, 0, 0]], alEntrar: () => verEsfera(true),
+      },
+      {
+        titulo: '2 · Ley de Coulomb y campo eléctrico',
+        texto: () => `$$E\\,(4\\pi r^2)=\\frac{q}{\\varepsilon_0}\\;\\Rightarrow\\;E=\\frac{1}{4\\pi\\varepsilon_0}\\frac{q}{r^2}=${texSI((K * Math.abs(q1()) * NC) / rP() ** 2, 'V/m', 4)}$$ y la fuerza sobre una carga de prueba es $\\vec F=q_0\\vec E$: la ley de Coulomb. La flecha en $P$ muestra $\\vec E$.`,
+        camara: [[sonda.x + 4, sonda.y - 9, 6], [sonda.x * 0.6, sonda.y * 0.6, 0]], alEntrar: () => verEsfera(true),
+      },
+      {
+        titulo: '3 · Potencial eléctrico',
+        texto: () => `Como $\\nabla\\times\\vec E=0$, el campo deriva de un potencial: $\\vec E=-\\nabla V$. Con $V(\\infty)=0$: $$V(r)=\\frac{1}{4\\pi\\varepsilon_0}\\frac{q}{r}\\;\\Rightarrow\\;V_P=${texSI(Ven(sonda), 'V', 4)}$$ La esfera gaussiana es también una <b>equipotencial</b>: los círculos del mapa de colores.`,
+        camara: [[2, -6, 22], [0, 0, 0]], alEntrar: () => verEsfera(true),
+      },
+      {
+        titulo: '4 · Trabajo del campo de P a B',
+        texto: () => `$$W_{P\\to B}=q_0\\,(V_P-V_B)=(10^{-9})(${tex(Ven(sonda), 4)}-${tex(Ven(puntoB), 4)})=${texSI(1e-9 * (Ven(sonda) - Ven(puntoB)), 'J', 4)}$$ No depende del camino. El simulador lo comprueba integrando $q_0\\int\\vec E\\cdot d\\vec l$ a lo largo de la recta discontinua (resultado en el cuaderno).`,
+        camara: [[6, -15, 10], [5, 1.2, 0]], alEntrar: () => { verEsfera(false); bVis.visible = lineaPB.visible = conf.trabajo = true; recalcular(); },
+      },
+      {
+        titulo: 'Compruébalo tú',
+        texto: 'Arrastra $P$ o $B$, o cambia $q$: el cuaderno recalcula $E$, $V$ y $W$, y las verificaciones numéricas (integral de línea con Simpson) siguen coincidiendo con las fórmulas. Si $P$ y $B$ están a la misma distancia de $q$, el trabajo es cero.',
+        camara: vistaE, alEntrar: () => { verEsfera(false); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+    ] : null;
+
     return {
+      pasos,
+      alCerrarGuia: () => verEsfera(false),
       actualizar(dt) {
         const h = dt * conf.escalaT;
         if (h > 0) {
