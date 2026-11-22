@@ -1,0 +1,28 @@
+# Verificación: valores que el simulador debe reproducir
+
+Fuente: dossier del proyecto (prácticas 1 y 2 y segundo parcial, resueltos en el cuaderno). `npm run prueba` comprueba automáticamente las filas marcadas con ✔.
+
+| Ejercicio | Entradas | Resultado esperado | Prueba automática |
+|---|---|---|---|
+| P1-1 Coulomb, potencial y trabajo | q en el origen, q₀ = 1 nC | W = q₀(V_A − V_B) igual a q₀∫E·dl | ✔ `fisica.test.mjs` |
+| P1-2 Precipitador | R_p = 1 m, R_c = 2,5 mm, E_c = 3×10⁶ V/m | V₀ = E_c R_c ln(R_p/R_c) = **44,9 kV** | en la escena (Simpson) |
+| P1-3 Esfera ρ₀(1 − r²/R²) | ρ₀, R | Q = 8πρ₀R³/15; E y V por regiones; E(R) = 2ρ₀R/(15ε₀) | ✔ Coulomb directo |
+| P1-4 Cilindro ρ = a·r | a, R, V(0) = 0 | E máximo en r = R; V(R) = −aR³/(9ε₀) | ✔ superposición de hilos |
+| P1-5 Dos ondas | E₁₀, E₂₀, φ, sentido | I = (E₁₀² + E₂₀² + 2E₁₀E₂₀ cos φ)/(2μ₀c); en sentidos opuestos I = (E₁₀² − E₂₀²)/(2μ₀c) | en la escena (promedio temporal) |
+| P2-1 Núcleo de 3 columnas | N = 375, i = 2 A, μr = 1300, prof. 15 cm, l_g = 0,5 mm, +5 % | Φ₁ = **11,37 mWb**, Φ₂ = **7,42 mWb**, Φ₃ = **3,95 mWb**; B₁ = 0,842 T, B₂ = 0,330 T, B₃ = 0,293 T | ✔ `circuitos.test.mjs` |
+| P2-2 Electroimán | m = 1360 kg, S = 0,0108 m², a = 17 cm, l₁ = 32 cm, l₂ = 22 cm, h = 9 mm, N = 220, μ1r = 1200, μ2r = 1030 | B = **1,246 T**, NI = **19 029 A·v**, I = **86,5 A** | ✔ `circuitos.test.mjs` |
+| P2-3 Resistor | a, L, σ, I_ef | ⟨P⟩ = I_ef² L/(σπa²); ∮S·dA = i²R | en la escena |
+| P2-4 Espira RL | a, R, L, B₀, τ | I(t) = πa²B₀/(Rτ − L)·(e^{−t/τ} − e^{−Rt/L}); con R = 0, I → πa²B₀/L | en la escena (RK4) |
+| P2-5 Línea de transmisión (**falta escena**) | L = 0,97 mH/km, C = 0,0115 µF/km, 60 Hz, 300 km | γ = j·1,259×10⁻³ rad/km, Z_C = **290,4 Ω**, v = **2,994×10⁵ km/s**, λ = **4990 km**, βℓ = 0,378 rad = 21,6° | pendiente |
+| Parcial · Toroide | a, b, μ | ℛ = 4(a + b)/(μ(b − a)²) | ✔ `circuitos.test.mjs` |
+
+## Supuestos del cuaderno (conservarlos)
+
+- P1-2: rigidez dieléctrica del aire E_c ≈ 3×10⁶ V/m.
+- P2-1: longitudes medias entre centros de columnas y yugos; el sentido de los flujos no cambia los valores.
+- P2-2: «1,36 T de peso» se lee como 1,36 toneladas; g = 9,81 m/s²; entrehierros con μ ≈ μ₀; la barra tiene la misma sección.
+- Parcial: sección circular de diámetro b − a. Con sección rectangular de altura h: ℛ = π(a + b)/(μh(b − a)).
+
+## Pruebas del motor (además de los ejercicios)
+
+Hilo, espira, solenoide y Helmholtz frente a sus fórmulas; ∮A·dl frente a ∫B·dA; integrador de Boris (radio de giro y conservación de |v|). Todas tienen errores menores a 0,1 %.

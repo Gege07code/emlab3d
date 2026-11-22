@@ -1,0 +1,21 @@
+{
+  "name": "emlab3d",
+  "version": "1.0.0",
+  "description": "Laboratorio virtual 3D de electromagnetismo (ELT 220, USFX)",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/preparar-fuentes.mjs && vite build",
+    "prueba": "node pruebas/fisica.test.mjs && node pruebas/circuitos.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "katex": "^0.16.11",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11",
+    "vite-plugin-singlefile": "^2.0.3"
+  },
+  "type": "module"
+}
