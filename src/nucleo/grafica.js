@@ -1,6 +1,9 @@
 // Gráficas 2D en canvas, ligeras y nítidas (alta densidad de píxeles), con ejes "bonitos".
 
-import { fmt } from './formato.js';
+import { fmt, fmtSI } from './formato.js';
+
+/** Valor con prefijo SI y 4 cifras para el recuadro del cursor. */
+const fmtSIg = (v, u) => fmtSI(v, u, 4);
 import { tema } from './tema.js';
 
 /** Descarga un texto como archivo (con BOM para que Excel lea bien las tildes). */
@@ -54,8 +57,20 @@ export class Grafica {
     this.marcas = [];
     this.lineasH = [];
     this.pendiente = false;
+    this.cursor = null;          // posición del cursor de lectura (px dentro del lienzo) o null
     this.ro = new ResizeObserver(() => this.dibujar());
     this.ro.observe(this.lienzo);
+    // cursor de lectura: al pasar el ratón (o tocar) se leen los valores de cada serie
+    const mover = (e) => {
+      const r = this.lienzo.getBoundingClientRect();
+      this.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+      this.pedirDibujo();
+    };
+    this.lienzo.addEventListener('pointermove', mover);
+    this.lienzo.addEventListener('pointerdown', mover);
+    this.lienzo.addEventListener('pointerleave', () => { this.cursor = null; this.pedirDibujo(); });
+    this.lienzo.style.cursor = 'crosshair';
+    this.lienzo.style.touchAction = 'pan-y';
   }
 
   /** datos: arreglo de [x, y]. estilo: 'linea' | 'puntos' | 'discontinua' | 'area' */
@@ -194,6 +209,46 @@ export class Grafica {
       g.beginPath(); g.moveTo(X(m.x), arr); g.lineTo(X(m.x), arr + ph); g.stroke();
     }
     g.restore();
+
+    // cursor de lectura: línea vertical, punto sobre cada serie y recuadro con los valores
+    if (this.cursor && this.cursor.x >= izq && this.cursor.x <= izq + pw) {
+      const xc = x0 + ((this.cursor.x - izq) / pw) * (x1 - x0);
+      const lect = [];
+      for (const [nombre, s] of this.series) {
+        if (nombre.startsWith('_') || !s.datos.length) continue;
+        let mejor = null, dm = Infinity;
+        for (const p of s.datos) {
+          if (!isFinite(p[1])) continue;
+          const d = Math.abs(p[0] - xc);
+          if (d < dm) { dm = d; mejor = p; }
+        }
+        if (mejor && dm <= (x1 - x0) * 0.04) lect.push({ nombre, color: s.color, x: mejor[0], y: mejor[1] });
+      }
+      g.strokeStyle = cEtiq; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(this.cursor.x, arr); g.lineTo(this.cursor.x, arr + ph); g.stroke();
+      g.setLineDash([]);
+      for (const l of lect) {
+        g.fillStyle = l.color; g.strokeStyle = tema.css('--sup') || '#fff'; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(X(l.x), Y(l.y), 3.6, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+      const uy = this.op.ejeY?.unidad;
+      const x0l = lect[0]?.x ?? xc;
+      const lineas = [`${this.op.ejeX?.etiqueta ?? 'x'} = ${fmt(x0l, 4)}`,
+        ...lect.map((l) => `${l.nombre}${Math.abs(l.x - x0l) > (x1 - x0) * 1e-3 ? ` (en ${fmt(l.x, 3)})` : ''}: ${uy !== undefined ? fmtSIg(l.y, uy) : fmt(l.y, 4)}`)];
+      g.font = `11px ${fuente}`;
+      const anchoT = Math.max(...lineas.map((t) => g.measureText(t).width)) + 14;
+      const altoT = lineas.length * 14 + 8;
+      let bx = this.cursor.x + 10;
+      if (bx + anchoT > w - 4) bx = this.cursor.x - anchoT - 10;
+      const by = arr + 4;
+      g.fillStyle = tema.css('--sup') || '#fff'; g.strokeStyle = tema.css('--borde-2') || '#999'; g.lineWidth = 1;
+      g.fillRect(bx, by, anchoT, altoT); g.strokeRect(bx + 0.5, by + 0.5, anchoT - 1, altoT - 1);
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      lineas.forEach((t, i) => {
+        g.fillStyle = i === 0 ? cEtiq : (lect[i - 1]?.color ?? cEtiq);
+        g.fillText(t, bx + 7, by + 11 + i * 14);
+      });
+    }
 
     if (this.leyenda) {
       const html = [...this.series.entries()]

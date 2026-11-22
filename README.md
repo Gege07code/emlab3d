@@ -27,6 +27,7 @@ Docente: Ing. Alberto Flores Burgos.
 | Circuitos magnéticos | 4 · Materiales y circuitos magnéticos | P2-1, P2-2, 2.º parcial |
 | Inducción de Faraday | 5 · Inducción, circuito RL | P2-4 |
 | Energía y Poynting | 5 · Teorema de Poynting | P2-3 |
+| Línea de transmisión | 5 · Líneas de transmisión (ondas en la línea, Ferranti, telegrafista) | P2-5 |
 | Ondas planas | 6 · Ondas, superposición, medios con pérdidas | P1-5 |
 | Estimulación magnética (TMS) | 8–9 · Bioelectromagnetismo y magnetoterapia | — |
 

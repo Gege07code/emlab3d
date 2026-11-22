@@ -11,6 +11,7 @@ export const ICONOS = {
   circuitos: s('<rect x="3" y="4" width="18" height="16" rx="1.5"/><rect x="8" y="9" width="8" height="6"/><path d="M12 4v5M12 15v5" stroke-dasharray="1.6 1.6"/><path d="M1.5 8h3M1.5 11h3M1.5 14h3"/>'),
   induccion: s('<rect x="9" y="1.8" width="6" height="9" rx="1"/><path d="M9 6.3h6"/><ellipse cx="12" cy="15" rx="7" ry="2"/><ellipse cx="12" cy="18" rx="7" ry="2"/><path d="M5 15v3M19 15v3"/>'),
   poynting: s('<rect x="4" y="9" width="16" height="6" rx="3"/><path d="M12 2v5M12 22v-5M9 3.5l3 3 3-3M9 20.5l3-3 3 3"/>'),
+  lineas: s('<path d="M4 21 6 6h2l2 15M14 21l2-15h2l2 15"/><path d="M3 8h8M13 8h8"/><path d="M7 9c3 2 7 2 10 0" opacity=".7"/>'),
   ondas: s('<path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/><path d="M2 12c2 0 3 2 4 3s3 1 4 0" opacity=".5"/><path d="M2 12h20" opacity=".35"/>'),
   tms: s('<path d="M7 21v-3.5C4.6 16 3.5 13.6 3.5 11 3.5 6.3 7.3 3 12 3s8.5 3.3 8.5 8c0 1.4-.3 2.4-.8 3.3l1.3 2.2h-2v2.5h-3V21"/><circle cx="9" cy="2.8" r="1.8"/><circle cx="15" cy="2.8" r="1.8"/><path d="M10 10.5c1 1 3 1 4 0" opacity=".6"/>'),
   ejercicio: s('<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h5"/>'),
@@ -38,5 +39,8 @@ export const HERR = {
   ayuda: h('<circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3 2.2c-.6.2-.8.6-.8 1.2v.6"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/>'),
   menu: h('<path d="M3 5.5h14M3 10h14M3 14.5h14"/>'),
   presentacion: h('<rect x="2.5" y="3.5" width="15" height="10"/><path d="M10 13.5v3M6.5 17h7"/>'),
+  recorrido: h('<ellipse cx="10" cy="11" rx="7.5" ry="3.2"/><path d="M14.5 6.2 17 7.9l-2.7 1.1"/><circle cx="10" cy="11" r="1.3" fill="currentColor"/>'),
+  regla: h('<path d="m3 13.5 10.5-10.5 3.5 3.5L6.5 17z"/><path d="m6 10.5 1.5 1.5M8.5 8l1.5 1.5M11 5.5l1.5 1.5"/>'),
+  guia: h('<path d="M4 3.5h9l3 3v10H4z"/><path d="M7 9.5h1.2M7 12.5h1.2M10 9.5h3M10 12.5h3"/><path d="m6.6 6.3.9.9 1.6-1.7"/>'),
   flecha: h('<path d="M7.5 5 12.5 10l-5 5"/>'),
 };

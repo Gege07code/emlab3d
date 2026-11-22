@@ -32,6 +32,10 @@ const ATAJOS = [
   ['O', 'Alternar proyección ortográfica y en perspectiva'],
   ['G', 'Guardar la vista 3D como imagen PNG'],
   ['E', 'Exportar los datos de las gráficas de la escena a CSV'],
+  ['M', 'Regla: clic en dos puntos para medir la distancia'],
+  ['N · B', 'Ejercicio guiado: siguiente y anterior paso'],
+  ['P', 'Modo presentación (solo la escena, para la defensa y el video)'],
+  ['V', 'Recorrido automático de cámara'],
   ['T', 'Cambiar entre tema claro y oscuro'],
   ['F1', 'Abrir esta ayuda'],
   ['Esc', 'Cerrar menús y diálogos'],
@@ -65,7 +69,16 @@ function construirMenus() {
       item('Tema claro', { accion: 'tema-claro', marcado: tema.claro }),
       item('Tema oscuro', { accion: 'tema-oscuro', marcado: !tema.claro, atajo: 'T' }),
       sep,
+      item('Modo presentación', { accion: 'presentacion', atajo: 'P' }),
+      item('Recorrido automático de cámara', { accion: 'recorrido', atajo: 'V' }),
       item('Vista 3D a pantalla completa', { accion: 'pantalla' }),
+    ].join('')],
+    ['Herramientas', [
+      item('Regla: medir distancias', { accion: 'regla', atajo: 'M' }),
+      item('Ejercicio guiado paso a paso', { accion: 'guia', atajo: 'N' }),
+      sep,
+      item('Guardar imagen de la vista', { accion: 'captura', atajo: 'G' }),
+      item('Exportar datos de las gráficas (CSV)', { accion: 'csv', atajo: 'E' }),
     ].join('')],
     ['Simulación', [
       item('Pausar / continuar', { accion: 'pausa', atajo: 'Espacio' }),
@@ -116,6 +129,10 @@ function ejecutar(accion) {
   else if (accion === 'captura') app.capturar();
   else if (accion === 'csv') app.exportarCSV();
   else if (accion === 'orto') app.alternarOrto();
+  else if (accion === 'regla') app.alternarRegla();
+  else if (accion === 'guia') (app.guia ? app.cerrarGuia() : app.iniciarGuia());
+  else if (accion === 'presentacion') app.alternarPresentacion();
+  else if (accion === 'recorrido') app.alternarRecorrido();
   else if (accion === 'pantalla') app.pantallaCompleta();
   else app.vista(accion);
 }

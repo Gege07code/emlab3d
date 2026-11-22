@@ -18,6 +18,7 @@ const EQUIVALENCIAS = {
   '#ffffff': '--tinta', '#fff': '--tinta', '#e6edf5': '--tinta', '#e7edf5': '--tinta',
   '#5eead4': '--acento', '#2dd4bf': '--acento',
   '#ff7a45': '--e', '#38bdf8': '--b', '#fbbf24': '--s',
+  '#ffd2bd': '--e-suave', '#7dd3fc': '--b-suave', '#fde68a': '--s',
   '#ff4d5e': '--pos', '#4d8bff': '--neg',
   '#34d399': '--ok', '#f87171': '--alerta',
 };

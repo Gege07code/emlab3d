@@ -29,7 +29,9 @@
   --aviso-suave: #fbf0dc;
   --alerta: #b42318;
   --e: #d9480f;
+  --e-suave: #b8400f;
   --b: #1971c2;
+  --b-suave: #2b8ad6;
   --s: #b7791f;
   --pos: #d62839;
   --neg: #1c5fd4;
@@ -59,7 +61,9 @@
   --aviso-suave: #3a2f1b;
   --alerta: #f0776b;
   --e: #ff7a45;
+  --e-suave: #ffd2bd;
   --b: #38bdf8;
+  --b-suave: #7dd3fc;
   --s: #fbbf24;
   --pos: #ff4d5e;
   --neg: #4d8bff;
@@ -206,6 +210,45 @@ body.en-portada .herramientas .solo-escena { display: none; }
 .hud-aviso { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 12px; font-size: 12px; background: var(--sup); border: 1px solid var(--borde-2); box-shadow: var(--sombra); opacity: 0; transition: opacity .25s; pointer-events: none; }
 .hud-aviso.visible { opacity: 1; }
 body.en-portada .hud { display: none; }
+
+/* regla de medición */
+.regla-et { text-align: center; line-height: 1.35; border-color: var(--acento); }
+.regla-et b { color: var(--acento-2); font-size: 13px; }
+.regla-et span { color: var(--tinta-3); font-size: 10.5px; }
+
+/* ejercicio guiado paso a paso (tarjeta sobre la vista 3D) */
+.hud-guia {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  background: var(--sup); border: 1px solid var(--borde-2); box-shadow: var(--sombra); z-index: 5;
+}
+.hud-guia[hidden] { display: none; }
+.g-barra { height: 3px; background: var(--sup-3); }
+.g-barra i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .3s; }
+.g-cab { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px 0; font-size: 11.5px; color: var(--tinta-3); }
+.g-cerrar { background: none; border: 0; font-size: 18px; line-height: 1; cursor: pointer; color: var(--tinta-3); }
+.g-tit { padding: 2px 14px 0; font-size: 14.5px; font-weight: 600; }
+.g-txt { padding: 4px 14px 2px; font-size: 13px; color: var(--tinta-2); line-height: 1.5; max-height: 30vh; overflow-y: auto; }
+.g-txt .katex-display { margin: 6px 0; }
+.g-nav { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px 10px; }
+.g-nav .boton:disabled { opacity: .4; cursor: default; }
+.enun-guia { margin-top: 9px; height: 28px; }
+.enun-guia svg, .boton svg { width: 16px; height: 16px; }
+.hb[hidden] { display: none; }
+
+/* modo presentación: solo la escena a pantalla completa */
+.hud-titulo, .hud-salir { display: none; }
+body.presentacion { grid-template-areas: 'visor'; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body.presentacion .menu, body.presentacion .herramientas, body.presentacion .arbol,
+body.presentacion .panel, body.presentacion .estado { display: none; }
+body.presentacion .hud-titulo { display: block; position: absolute; left: 18px; top: 14px; pointer-events: none; max-width: 60%; }
+body.presentacion .ht-tema { display: block; font-size: 13px; color: var(--acento-2); }
+body.presentacion .ht-nombre { display: block; font-size: 22px; font-weight: 600; line-height: 1.2; }
+body.presentacion .hud-tiempo { top: auto; bottom: 14px; left: auto; right: 210px; }
+body.presentacion .hud-salir {
+  display: block; position: absolute; right: 12px; bottom: 112px; height: 26px; padding: 0 10px; font-size: 12px;
+  background: var(--sup); border: 1px solid var(--borde-2); color: var(--tinta-2); cursor: pointer; opacity: 0; transition: opacity .2s;
+}
+body.presentacion .visor:hover .hud-salir { opacity: .9; }
 
 /* ── Página de inicio ─────────────────────────────────── */
 .portada { position: absolute; inset: 0; overflow-y: auto; display: none; background: var(--app); scrollbar-width: thin; }
@@ -411,6 +454,14 @@ kbd { font: 600 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--bo
   .ruta { display: none; }
   .hud-escala { display: none; }
   .hud-leyenda { max-width: calc(100% - 120px); font-size: 11.5px; }
+  .hud-tiempo { max-width: calc(100% - 160px); font-size: 11px; }
+  .hud-leyenda { font-size: 10.5px; padding: 4px 6px; gap: 0; }
+  .etiqueta3d { font-size: 10px; padding: 0 4px; }
+  .hud-bc { padding: 4px 6px 6px; }
+  .bc-tit { font-size: 10.5px; margin-bottom: 4px; }
+  .bc-marcas span { font-size: 10px; }
+  .hud-guia { bottom: 8px; }
+  .g-txt { max-height: 22vh; font-size: 12.5px; }
   .bc-cuerpo, .bc-cuerpo canvas { height: 120px; }
   .bc-cuerpo { padding-left: 62px; }
   .bc-marcas { width: 62px; }

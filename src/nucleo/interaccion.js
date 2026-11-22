@@ -48,7 +48,7 @@ export class Interaccion {
   }
 
   bajar(e) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || this.app.regla?.activa) return; // con la regla activa no se arrastran objetos
     this.actualizarPuntero(e);
     const m = this.buscar();
     this.inicio = { x: e.clientX, y: e.clientY };
@@ -78,7 +78,7 @@ export class Interaccion {
 
   mover(e) {
     if (!this.arrastrando) {
-      if (e.target !== this.app.renderer.domElement) return;
+      if (e.target !== this.app.renderer.domElement || this.app.regla?.activa) return;
       this.actualizarPuntero(e);
       const m = this.objetos.length ? this.buscar() : null;
       this.app.renderer.domElement.style.cursor = m ? 'grab' : '';

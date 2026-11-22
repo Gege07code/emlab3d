@@ -13,7 +13,7 @@ Fuente: dossier del proyecto (prácticas 1 y 2 y segundo parcial, resueltos en e
 | P2-2 Electroimán | m = 1360 kg, S = 0,0108 m², a = 17 cm, l₁ = 32 cm, l₂ = 22 cm, h = 9 mm, N = 220, μ1r = 1200, μ2r = 1030 | B = **1,246 T**, NI = **19 029 A·v**, I = **86,5 A** | ✔ `circuitos.test.mjs` |
 | P2-3 Resistor | a, L, σ, I_ef | ⟨P⟩ = I_ef² L/(σπa²); ∮S·dA = i²R | en la escena |
 | P2-4 Espira RL | a, R, L, B₀, τ | I(t) = πa²B₀/(Rτ − L)·(e^{−t/τ} − e^{−Rt/L}); con R = 0, I → πa²B₀/L | en la escena (RK4) |
-| P2-5 Línea de transmisión (**falta escena**) | L = 0,97 mH/km, C = 0,0115 µF/km, 60 Hz, 300 km | γ = j·1,259×10⁻³ rad/km, Z_C = **290,4 Ω**, v = **2,994×10⁵ km/s**, λ = **4990 km**, βℓ = 0,378 rad = 21,6° | pendiente |
+| P2-5 Línea de transmisión | L = 0,97 mH/km, C = 0,0115 µF/km, 60 Hz, 300 km | γ = j·1,259×10⁻³ rad/km, Z_C = **290,4 Ω**, v = **2,994×10⁵ km/s**, λ = **4990 km**, βℓ = 0,378 rad = 21,6° | ✔ `lineas.test.mjs` (más escalera de secciones π y pulso del telegrafista) |
 | Parcial · Toroide | a, b, μ | ℛ = 4(a + b)/(μ(b − a)²) | ✔ `circuitos.test.mjs` |
 
 ## Supuestos del cuaderno (conservarlos)

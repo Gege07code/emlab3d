@@ -10,6 +10,7 @@ import { crearEtiqueta, materiales } from '../visual/objetos.js';
 import { escalaLog } from '../visual/colores.js';
 import { rampaE } from './comun.js';
 import { tex, texSI, fmt } from '../nucleo/formato.js';
+import { tema, colorNum } from '../nucleo/tema.js';
 
 const CM = 0.01;
 const LCIL = 9; // semilongitud visual del cilindro [cm]
@@ -61,15 +62,15 @@ export default {
 
     const matBorde = materiales.vidrio(0xff7a45, 0.07);
     const borde = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), matBorde);
-    const matGauss = new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+    const matGauss = new THREE.MeshBasicMaterial({ color: colorNum(0x5eead4), transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
     const gauss = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), matGauss);
     const alambre = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(1, 24, 12)),
-      new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.35 }));
+      new THREE.LineBasicMaterial({ color: colorNum(0x5eead4), transparent: true, opacity: 0.35 }));
     gauss.add(alambre);
     const flechas = new CampoFlechas(400, { color: 0xffd2bd, grosor: 0.8 });
     const etqR = crearEtiqueta('', 'tenue');
     const etqG = crearEtiqueta('', '');
-    etqG.element.style.color = '#5eead4';
+    etqG.element.style.color = tema.color('#5eead4');
     raiz.add(nube, borde, gauss, flechas.malla, etqR, etqG);
 
     // ── Panel ────────────────────────────────────────
@@ -330,8 +331,61 @@ export default {
     actualizarControles();
     rehacer(true);
 
+    // ── Ejercicio guiado P1-3 ──
+    let radioObjetivo = null;   // la superficie gaussiana crece o se achica suavemente hasta este radio
+    const irRadio = (r) => { animando = false; radioObjetivo = r; };
+    const cm = (r) => r * CM;
+    const sm = (v, u) => texSI(v, u, 4);
+    const rMax = () => conf.R * Math.sqrt(5 / 9);
+    const vistaG = [[11, -18, 9], [0, 0, 0]];
+    const pasos = op.ejercicio === 'P1-3' ? [
+      {
+        titulo: 'El problema',
+        texto: () => `Una esfera de radio $R=${tex(conf.R, 3)}$ cm tiene carga con densidad $\\rho=\\rho_0\\left(1-\\frac{r^2}{R^2}\\right)$, $\\rho_0=${tex(conf.rho0, 3)}\\ \\mu\\mathrm{C/m^3}$. La nube de puntos es más densa en el centro porque ahí $\\rho$ es máxima, y se anula en la superficie. La esfera de malla es la <b>superficie gaussiana</b>, que vamos a mover.`,
+        camara: vistaG, alEntrar: () => irRadio(conf.R * 0.6),
+      },
+      {
+        titulo: 'a) Carga total',
+        texto: () => `Se integra $\\rho$ en capas esféricas $dV=4\\pi r^2dr$: $$Q=\\int_0^R\\rho_0\\left(1-\\frac{r^2}{R^2}\\right)4\\pi r^2\\,dr=\\frac{8\\pi\\rho_0R^3}{15}=${sm(modelo.Qtotal, 'C')}$$ La superficie gaussiana ahora coincide con la esfera: encierra toda la carga.`,
+        camara: [[9, -15, 8], [0, 0, 0]], alEntrar: () => irRadio(conf.R),
+      },
+      {
+        titulo: 'b) Campo dentro de la esfera (r < R)',
+        texto: () => `Con la superficie gaussiana en $r=R/2$ solo cuenta la carga interior: $$Q_{enc}=4\\pi\\rho_0\\left(\\frac{r^3}{3}-\\frac{r^5}{5R^2}\\right),\\qquad E=\\frac{\\rho_0}{\\varepsilon_0}\\left(\\frac{r}{3}-\\frac{r^3}{5R^2}\\right)=${sm(modelo.E(cm(conf.R / 2)), 'V/m')}$$ Las flechas sobre la superficie tienen ese largo: E es radial y igual en toda la esfera por simetría.`,
+        camara: [[7, -11, 6], [0, 0, 0]], alEntrar: () => irRadio(conf.R / 2),
+      },
+      {
+        titulo: '¿Dónde es máximo el campo?',
+        texto: () => `$dE/dr=0 \\Rightarrow \\frac{1}{3}-\\frac{3r^2}{5R^2}=0 \\Rightarrow r=R\\sqrt{5/9}=${tex(rMax(), 3)}$ cm. Ahí $E_{max}=${sm(modelo.E(cm(rMax())), 'V/m')}$. A diferencia de la esfera uniforme, el máximo no está en la superficie, porque cerca del borde casi no hay carga.`,
+        camara: [[8, -13, 7], [0, 0, 0]], alEntrar: () => irRadio(rMax()),
+      },
+      {
+        titulo: 'b) Campo fuera de la esfera (r > R)',
+        texto: () => `Para $r=2R$ la superficie encierra toda la carga, así que el campo es el de una carga puntual: $$E=\\frac{Q}{4\\pi\\varepsilon_0r^2}=${sm(modelo.E(cm(2 * conf.R)), 'V/m')}$$ Decae como $1/r^2$.`,
+        camara: [[18, -28, 14], [0, 0, 0]], alEntrar: () => irRadio(2 * conf.R),
+      },
+      {
+        titulo: 'c) Potencial',
+        texto: () => `Con $V(\\infty)=0$: fuera, $V=\\frac{Q}{4\\pi\\varepsilon_0 r}$; dentro se integra $E$ desde $R$. En la superficie $V(R)=${sm(modelo.V(cm(conf.R)), 'V')}$ y en el centro $V(0)=${sm(modelo.V(1e-9), 'V')}$. Las curvas $E(r)$ y $V(r)$ están en la pestaña Gráficas (pasa el ratón para leer valores).`,
+        camara: vistaG, alEntrar: () => { irRadio(conf.R); ctx.panel.mostrarHoja('graficas'); },
+      },
+      {
+        titulo: 'Verificación independiente',
+        texto: () => 'Los puntos de la gráfica de $E(r)$ no usan la ley de Gauss: suman el campo de Coulomb de miles de elementos $dq=\\rho\\,dV$ de la esfera. Caen sobre la curva de Gauss con un error menor al 0,1 %. El cálculo completo, con datos, fórmula y reemplazo, está en la pestaña Cuaderno.',
+        camara: vistaG, alEntrar: () => { irRadio(conf.R * 1.5); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+    ] : null;
+
     return {
+      pasos,
+      alCerrarGuia: () => { radioObjetivo = null; },
       actualizar(dt) {
+        if (radioObjetivo !== null) {
+          const h = dt || 1 / 60;
+          const nr = conf.r + (radioObjetivo - conf.r) * Math.min(1, h * 4);
+          sR.fijar(Math.abs(nr - radioObjetivo) < 0.01 ? radioObjetivo : nr);
+          if (conf.r === radioObjetivo) radioObjetivo = null;
+        }
         if (animando && dt > 0) {
           tAnim += dt;
           const rr = 0.3 + (2.6 * conf.R - 0.3) * (0.5 - 0.5 * Math.cos(tAnim * 0.6));

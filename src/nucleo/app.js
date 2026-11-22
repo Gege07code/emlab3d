@@ -10,6 +10,11 @@ import { Interaccion } from './interaccion.js';
 import { fmt } from './formato.js';
 import { HERR } from './iconos.js';
 import { descargarTexto } from './grafica.js';
+import { Regla } from './regla.js';
+import { textoConFormulas } from './ui.js';
+
+/** Suavizado de las animaciones de cámara (acelera y frena). */
+const suave = (s) => (s < 0.5 ? 4 * s * s * s : 1 - (-2 * s + 2) ** 3 / 2);
 import { tema } from './tema.js';
 
 /** Vistas estándar: dirección desde el objetivo hacia la cámara (z hacia arriba). */
@@ -132,6 +137,13 @@ export class App {
     }
 
     this.interaccion = new Interaccion(this);
+    this.regla = new Regla(this);
+    this.tween = null;        // animación de cámara en curso
+    this.recorrido = null;    // recorrido automático de cámara (para grabar el video)
+    this.guia = null;         // ejercicio guiado en curso
+    // cualquier gesto del usuario sobre la vista detiene el recorrido automático
+    this.renderer.domElement.addEventListener('pointerdown', () => { if (this.recorrido) this.alternarRecorrido(false); });
+    this.renderer.domElement.addEventListener('wheel', () => { if (this.recorrido) this.alternarRecorrido(false); }, { passive: true });
     this.reloj = new THREE.Clock();
     this.t = 0;
     this.fps = 60;
@@ -163,6 +175,16 @@ export class App {
       KeyG: () => this.capturar(),
       KeyE: () => this.exportarCSV(),
       KeyO: () => this.alternarOrto(),
+      KeyM: () => this.alternarRegla(),
+      KeyP: () => this.alternarPresentacion(),
+      KeyV: () => this.alternarRecorrido(),
+      KeyN: () => (this.guia ? this.pasoGuia(1) : this.iniciarGuia()),
+      KeyB: () => this.guia && this.pasoGuia(-1),
+      Escape: () => {
+        if (this.guia) this.cerrarGuia();
+        else if (document.body.classList.contains('presentacion')) this.alternarPresentacion(false);
+        else if (this.regla.activa) this.alternarRegla(false);
+      },
     };
     const f = acciones[e.code];
     if (f) { e.preventDefault(); f(); }
@@ -190,6 +212,11 @@ export class App {
       b('lado', HERR.lado, 'Vista lateral, plano yz (L)'),
       b('centrar', HERR.centrar, 'Vista inicial de la escena (C)'),
       b('orto', HERR.orto, 'Proyección ortográfica / perspectiva (O)'),
+      b('recorrido', HERR.recorrido, 'Recorrido automático de cámara (V)'),
+      sep,
+      b('regla', HERR.regla, 'Regla: medir distancias en la vista (M)'),
+      b('guia', HERR.guia, 'Ejercicio guiado paso a paso (N)'),
+      b('presentacion', HERR.presentacion, 'Modo presentación (P)'),
       sep,
       b('captura', HERR.captura, 'Guardar imagen PNG de la vista (G)'),
       b('csv', HERR.csv, 'Exportar los datos de las gráficas a CSV (E)'),
@@ -208,6 +235,10 @@ export class App {
       else if (a === 'captura') this.capturar();
       else if (a === 'csv') this.exportarCSV();
       else if (a === 'orto') this.alternarOrto();
+      else if (a === 'regla') this.alternarRegla();
+      else if (a === 'recorrido') this.alternarRecorrido();
+      else if (a === 'presentacion') this.alternarPresentacion();
+      else if (a === 'guia') { if (this.guia) this.cerrarGuia(); else this.iniciarGuia(); }
       else if (a === 'tema') tema.alternar();
       else if (a === 'pantalla') this.pantallaCompleta();
       else if (VISTAS[a]) this.vista(a);
@@ -254,6 +285,108 @@ export class App {
     a.href = url;
     a.click();
     this.aviso('Imagen guardada');
+  }
+
+  // ── Herramientas interactivas ─────────────────────────
+
+  alternarRegla(forzar) {
+    const on = this.regla.alternar(forzar);
+    this.herrEl.querySelector('[data-a="regla"]')?.classList.toggle('activo', on);
+    this.aviso(on ? 'Regla: haz clic en dos puntos para medir la distancia' : 'Regla desactivada');
+  }
+
+  /** Modo presentación: solo la escena a pantalla completa, para la defensa y para grabar. */
+  alternarPresentacion(forzar) {
+    const on = document.body.classList.toggle('presentacion', forzar ?? !document.body.classList.contains('presentacion'));
+    this.herrEl.querySelector('[data-a="presentacion"]')?.classList.toggle('activo', on);
+    if (on) this.aviso('Modo presentación · Esc para salir · V recorrido de cámara');
+    requestAnimationFrame(() => this.redimensionar());
+  }
+
+  /** Recorrido automático alrededor de la escena (giro lento con cambios suaves de altura y distancia). */
+  alternarRecorrido(forzar) {
+    const on = forzar ?? !this.recorrido;
+    if (on) {
+      const s = new THREE.Spherical().setFromVector3(this.camara.position.clone().sub(this.controles.target));
+      this.recorrido = { t: 0, theta0: s.theta, phi0: Math.min(Math.max(s.phi, 0.5), 1.25), r0: s.radius };
+      this.tween = null;
+    } else this.recorrido = null;
+    this.herrEl.querySelector('[data-a="recorrido"]')?.classList.toggle('activo', on);
+    if (on) this.aviso('Recorrido de cámara · toca la vista para detenerlo');
+  }
+
+  /** Lleva la cámara suavemente a una posición y un objetivo (unidades de escena). */
+  irA(pos, objetivo, duracion = 1.2) {
+    this.recorrido = null;
+    this.tween = {
+      t: 0, dur: duracion,
+      p0: this.camara.position.clone(), p1: new THREE.Vector3(...pos),
+      o0: this.controles.target.clone(), o1: new THREE.Vector3(...objetivo),
+    };
+  }
+
+  animarCamara(dt) {
+    const tanF = Math.tan(THREE.MathUtils.degToRad(this.camPersp.fov / 2));
+    if (this.tween) {
+      const w = this.tween;
+      w.t = Math.min(w.dur, w.t + dt);
+      const s = suave(w.t / w.dur);
+      this.camara.position.lerpVectors(w.p0, w.p1, s);
+      this.controles.target.lerpVectors(w.o0, w.o1, s);
+      if (this.esOrto) { this.altoOrto = this.camara.position.distanceTo(this.controles.target) * tanF; this.camOrto.zoom = 1; this.actualizarOrto(); }
+      if (w.t >= w.dur) this.tween = null;
+    } else if (this.recorrido) {
+      const r = this.recorrido;
+      r.t += dt;
+      const sph = new THREE.Spherical(
+        r.r0 * (1 + 0.07 * Math.sin((r.t * 2 * Math.PI) / 11)),
+        r.phi0 + 0.16 * Math.sin((r.t * 2 * Math.PI) / 14),
+        r.theta0 + (r.t * 2 * Math.PI) / 28,
+      );
+      this.camara.position.copy(this.controles.target).add(new THREE.Vector3().setFromSpherical(sph));
+    }
+  }
+
+  // ── Ejercicio guiado paso a paso ──────────────────────
+
+  /**
+   * Las escenas pueden devolver `pasos: [{ titulo, texto, camara: [pos, objetivo], alEntrar() }]`.
+   * Cada paso mueve la cámara, ajusta la escena y muestra la explicación sobre la vista.
+   */
+  iniciarGuia() {
+    const pasos = this.instancia?.pasos;
+    if (!pasos?.length) { this.aviso('Esta escena no tiene ejercicio guiado'); return; }
+    this.guia = { pasos, i: -1 };
+    this.hudEl.querySelector('.hud-guia').hidden = false;
+    this.herrEl.querySelector('[data-a="guia"]')?.classList.add('activo');
+    this.pasoGuia(1);
+  }
+
+  pasoGuia(delta) {
+    const g = this.guia;
+    if (!g) return;
+    const i = Math.max(0, Math.min(g.pasos.length - 1, g.i + delta));
+    if (i === g.i) return;
+    g.i = i;
+    const p = g.pasos[i];
+    try { p.alEntrar?.(); } catch (e) { console.error(e); }
+    if (p.camara) this.irA(p.camara[0], p.camara[1], p.duracion ?? 1.3);
+    const el = this.hudEl.querySelector('.hud-guia');
+    el.querySelector('.g-num').textContent = `${this.opciones?.ejercicio ? `Ejercicio ${this.opciones.ejercicio} · ` : ''}Paso ${i + 1} de ${g.pasos.length}`;
+    // título y texto pueden ser funciones: así muestran los valores actuales de la escena
+    el.querySelector('.g-tit').textContent = typeof p.titulo === 'function' ? p.titulo() : p.titulo;
+    el.querySelector('.g-txt').innerHTML = textoConFormulas((typeof p.texto === 'function' ? p.texto() : p.texto) ?? '');
+    el.querySelector('.g-prev').disabled = i === 0;
+    el.querySelector('.g-sig').textContent = i === g.pasos.length - 1 ? 'Terminar' : 'Siguiente';
+    el.querySelector('.g-barra i').style.width = `${((i + 1) / g.pasos.length) * 100}%`;
+  }
+
+  cerrarGuia() {
+    if (!this.guia) return;
+    try { this.instancia?.alCerrarGuia?.(); } catch (e) { console.error(e); }
+    this.guia = null;
+    this.hudEl.querySelector('.hud-guia').hidden = true;
+    this.herrEl.querySelector('[data-a="guia"]')?.classList.remove('activo');
   }
 
   /** Alterna entre proyección en perspectiva y ortográfica conservando el encuadre. */
@@ -327,7 +460,22 @@ export class App {
       <div class="hud-tiempo"></div>
       <div class="hud-escala"><i></i><span></span></div>
       <div class="hud-bc" hidden><div class="bc-tit"></div><div class="bc-cuerpo"><canvas width="14" height="180"></canvas><div class="bc-marcas"></div></div></div>
-      <div class="hud-aviso" role="status"></div>`;
+      <div class="hud-aviso" role="status"></div>
+      <div class="hud-titulo"><span class="ht-tema"></span><b class="ht-nombre"></b></div>
+      <button class="hud-salir" title="Salir del modo presentación (Esc)">Salir de la presentación</button>
+      <div class="hud-guia" hidden>
+        <div class="g-barra"><i></i></div>
+        <div class="g-cab"><span class="g-num"></span><button class="g-cerrar" title="Cerrar el ejercicio guiado (Esc)" aria-label="Cerrar">×</button></div>
+        <div class="g-tit"></div>
+        <div class="g-txt"></div>
+        <div class="g-nav"><button class="boton g-prev">Anterior</button><button class="boton prim g-sig">Siguiente</button></div>
+      </div>`;
+    h.querySelector('.hud-salir').addEventListener('click', () => this.alternarPresentacion(false));
+    h.querySelector('.g-cerrar').addEventListener('click', () => this.cerrarGuia());
+    h.querySelector('.g-prev').addEventListener('click', () => this.pasoGuia(-1));
+    h.querySelector('.g-sig').addEventListener('click', () => {
+      if (this.guia && this.guia.i === this.guia.pasos.length - 1) this.cerrarGuia(); else this.pasoGuia(1);
+    });
     this.hud = {
       /**
        * Barra de colores de un mapa. op: { titulo, mapa(t) → [r,g,b] con t ∈ [0,1] de abajo arriba,
@@ -410,6 +558,10 @@ export class App {
 
   /** Destruye la escena actual liberando la memoria de la GPU. */
   descargar() {
+    this.cerrarGuia();
+    this.regla.limpiar();
+    this.recorrido = null;
+    this.tween = null;
     if (this.instancia) { try { this.instancia.destruir?.(); } catch (e) { console.error(e); } }
     this.instancia = null;
     if (this.raiz) {
@@ -459,6 +611,21 @@ export class App {
       this.panel.seccion('Error').nota(`No se pudo cargar la escena: ${e.message}`);
     }
     this.panel.organizar();
+    this.hudEl.querySelector('.ht-tema').textContent = def.tema ?? '';
+    this.hudEl.querySelector('.ht-nombre').textContent = `${def.titulo}${opciones.ejercicio ? ` · ejercicio ${opciones.ejercicio}` : ''}`;
+    // ejercicio guiado: botón en la barra y en el recuadro del enunciado
+    const hayGuia = !!this.instancia?.pasos?.length;
+    const bg = this.herrEl.querySelector('[data-a="guia"]');
+    if (bg) bg.hidden = !hayGuia;
+    const enun = this.panel.hojas.parametros.querySelector('.enunciado');
+    if (enun && hayGuia) {
+      const bt = document.createElement('button');
+      bt.className = 'boton prim enun-guia';
+      bt.innerHTML = `${HERR.guia}Resolver paso a paso en 3D`;
+      bt.addEventListener('click', () => this.iniciarGuia());
+      enun.appendChild(bt);
+    }
+    if (opciones.guia && hayGuia) setTimeout(() => this.iniciarGuia(), 600);
     this.reloj.getDelta();
   }
 
@@ -478,7 +645,7 @@ export class App {
     const pasoM = [1, 2, 5, 10].map((f) => f * mag).reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
     const px = pasoM / this.factorEscala / unidadesPorPx;
     el.querySelector('i').style.width = `${px.toFixed(0)}px`;
-    const txt = pasoM >= 1 ? `${fmt(pasoM, 2)} m` : pasoM >= 0.01 ? `${fmt(pasoM * 100, 2)} cm` : `${fmt(pasoM * 1000, 2)} mm`;
+    const txt = pasoM >= 1000 ? `${fmt(pasoM / 1000, 2)} km` : pasoM >= 1 ? `${fmt(pasoM, 2)} m` : pasoM >= 0.01 ? `${fmt(pasoM * 100, 2)} cm` : `${fmt(pasoM * 1000, 2)} mm`;
     el.querySelector('span').textContent = txt;
   }
 
@@ -488,6 +655,7 @@ export class App {
     if (this.instancia?.actualizar) {
       try { this.instancia.actualizar(this.pausado ? 0 : dt, this.pausado); } catch (e) { console.error(e); this.instancia.actualizar = null; }
     }
+    this.animarCamara(dt);
     this.controles.update();
     this.actualizarEscala();
     if ((this._nCuadro = (this._nCuadro ?? 0) + 1) % 30 === 0) {

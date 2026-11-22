@@ -14,8 +14,11 @@ import { escalaLog } from '../visual/colores.js';
 import { rampaB, textoTiempo } from './comun.js';
 import { SerieTiempo } from '../nucleo/grafica.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
+import { tema } from '../nucleo/tema.js';
 
 const CM = 0.01;
+/** Color de las partículas de corriente sobre el cobre (oro en fondo oscuro, ocre en claro). */
+const colorCorriente = () => (tema.claro ? [0.72, 0.42, 0.02] : [1, 0.8, 0.3]);
 
 export default {
   id: 'induccion',
@@ -149,7 +152,7 @@ function crearIman(ctx) {
     const ext = [conf.Rc, 0, 0.8, conf.Rc + 3, 0, 0.8, conf.Rc + 3, 0, 0.3];
     bobina.add(crearTubo(ext, 0.05, matCobre, { segmentos: 20 }));
     bobina.add(crearTubo([conf.Rc, 0, -0.8, conf.Rc + 3, 0, -0.8, conf.Rc + 3, 0, -0.3], 0.05, matCobre, { segmentos: 20 }));
-    corrBob.fijarCaminos([{ puntos: Array.from(pts), magnitudes: [], motivo: '' }], { densidad: 0.35, colorFn: () => [1, 0.8, 0.3] });
+    corrBob.fijarCaminos([{ puntos: Array.from(pts), magnitudes: [], motivo: '' }], { densidad: 0.35, colorFn: colorCorriente });
     corrBob.userData.pts = Array.from(pts);
   }
 
@@ -326,7 +329,7 @@ function crearEspira(ctx, esEj) {
     const pts = Array.from(puntosEspira(conf.a, 0, 96));
     espira.add(crearTubo([...pts, pts[0], pts[1], pts[2]], 0.16, matCobre, { segmentos: 300 }));
     disco.scale.setScalar(conf.a);
-    corr.fijarCaminos([{ puntos: [...pts, pts[0], pts[1], pts[2]], magnitudes: [], motivo: 'cerrada' }], { densidad: 1.2, colorFn: () => [1, 0.8, 0.3] });
+    corr.fijarCaminos([{ puntos: [...pts, pts[0], pts[1], pts[2]], magnitudes: [], motivo: 'cerrada' }], { densidad: 1.2, colorFn: colorCorriente });
   }
 
   // ── Panel ──
@@ -336,7 +339,7 @@ function crearEspira(ctx, esEj) {
   sP.deslizador({ etiqueta: 'Autoinductancia L', min: 10, max: 5000, valor: conf.L, log: true, unidad: 'µH', alCambiar: (v) => { conf.L = v; reiniciar(); } });
   sP.deslizador({ etiqueta: 'Campo inicial B₀', min: 0.01, max: 2, valor: conf.B0, log: true, unidad: 'T', alCambiar: (v) => { conf.B0 = v; reiniciar(); } });
   sP.deslizador({ etiqueta: 'Tiempo característico τ', min: 0.05, max: 20, valor: conf.tau, log: true, unidad: 'ms', alCambiar: (v) => { conf.tau = v; reiniciar(); } });
-  sP.interruptor({ etiqueta: 'Espira superconductora (R = 0)', valor: false, alCambiar: (v) => { conf.superconductor = v; sR.habilitar(!v); reiniciar(); } });
+  const sSup = sP.interruptor({ etiqueta: 'Espira superconductora (R = 0)', valor: false, alCambiar: (v) => { conf.superconductor = v; sR.habilitar(!v); reiniciar(); } });
   sP.botones([{ texto: 'Apagar el campo (t = 0)', tipo: 'prim', alHacerClic: () => { reiniciar(); est.activo = true; } }, { texto: 'Reiniciar', alHacerClic: () => reiniciar() }]);
   const lec = sP.lecturas([
     { id: 't', etiqueta: 'Tiempo t', unidad: 's' }, { id: 'B', etiqueta: 'Campo B(t)', unidad: 'T' },
@@ -382,7 +385,44 @@ function crearEspira(ctx, esEj) {
   construir();
   reiniciar();
 
+  // ── Ejercicio guiado P2-4 ──
+  const apagar = () => { reiniciar(); est.activo = true; };
+  const vistaE = [[10, -14, 9], [0, 0, 0]];
+  const pasos = esEj ? [
+    {
+      titulo: 'El problema',
+      texto: () => `Una espira de radio $a=${tex(conf.a, 3)}$ cm, con $R=${tex(conf.R, 3)}\\ \\Omega$ y $L=${tex(conf.L, 3)}\\ \\mu\\mathrm H$, está en un campo uniforme perpendicular $B_0=${tex(conf.B0, 3)}$ T (flechas azules). En $t=0$ el campo empieza a apagarse: $B=B_0e^{-t/\\tau}$ con $\\tau=${tex(conf.tau, 3)}$ ms.`,
+      camara: vistaE, alEntrar: () => { sSup.fijar(false); reiniciar(); },
+    },
+    {
+      titulo: '1 · Ley de Faraday: el flujo que cambia induce una fem',
+      texto: () => `El flujo es $\\Phi=\\pi a^2B$. Al apagarse el campo: $$\\varepsilon=-\\frac{d\\Phi}{dt}=\\frac{\\pi a^2B_0}{\\tau}e^{-t/\\tau},\\qquad \\varepsilon(0)=${texSI(fem(0), 'V', 4)}$$ Observa cómo se acortan las flechas azules mientras el campo decae.`,
+      camara: [[7, -10, 7], [0, 0, 0]], alEntrar: apagar,
+    },
+    {
+      titulo: '2 · Circuito RL de la espira',
+      texto: () => `La espira tiene resistencia e inductancia propia, así que la corriente cumple $$L\\frac{dI}{dt}+RI=\\frac{\\pi a^2B_0}{\\tau}e^{-t/\\tau}\\;\\Rightarrow\\; I(t)=\\frac{\\pi a^2B_0}{R\\tau-L}\\left(e^{-t/\\tau}-e^{-Rt/L}\\right)$$ La gráfica $I(t)$ (pestaña Gráficas) sube, alcanza un máximo y vuelve a cero. Pasa el ratón sobre ella para leer valores.`,
+      camara: vistaE, alEntrar: () => { apagar(); ctx.panel.mostrarHoja('graficas'); },
+    },
+    {
+      titulo: '3 · Ley de Lenz',
+      texto: 'La corriente inducida (partículas sobre el cobre) circula en el sentido que <b>se opone a la disminución del flujo</b>: su campo propio (flecha violeta) apunta en el mismo sentido que el campo que se apaga, intentando mantenerlo.',
+      camara: [[4, -8, 10], [0, 0, 0]], alEntrar: apagar,
+    },
+    {
+      titulo: '4 · ¿Sigue circulando corriente sin campo?',
+      texto: () => `Con $R\\neq0$ no: la corriente se extingue con la constante $L/R=${tex((conf.L * 1e-6) / conf.R * 1e3, 3)}$ ms. En una espira <b>superconductora</b> ($R=0$) el flujo total se conserva, $LI+\\pi a^2B=\\pi a^2B_0$, y la corriente queda circulando para siempre: $$I_\\infty=\\frac{\\pi a^2B_0}{L}=${texSI((area() * conf.B0) / Lh(), 'A', 4)}$$ Así funcionan los imanes superconductores de la resonancia magnética.`,
+      camara: vistaE, alEntrar: () => { sSup.fijar(true); apagar(); },
+    },
+    {
+      titulo: 'Verificación independiente',
+      texto: 'El simulador no usa la fórmula para mover la corriente: integra la ecuación diferencial con Runge–Kutta de 4.º orden (50 subpasos por cuadro). La curva numérica cae sobre la analítica y el error está en la pestaña Cuaderno.',
+      camara: vistaE, alEntrar: () => { sSup.fijar(false); apagar(); ctx.panel.mostrarHoja('cuaderno'); },
+    },
+  ] : null;
+
   return {
+    pasos,
     actualizar(dt) {
       // la animación muestra ≈ 8 τ en 6 s reales
       const escala = (8 * tauS()) / 6;
@@ -459,7 +499,7 @@ function crearGenerador(ctx) {
     const a = conf.ancho / 2, b = conf.alto / 2;
     const pts = [0, -a, -b, 0, a, -b, 0, a, b, 0, -a, b, 0, -a, -b];
     espira.add(crearTubo(pts, 0.14, matCobre, { segmentos: 200 }));
-    corr.fijarCaminos([{ puntos: pts, magnitudes: [], motivo: 'cerrada' }], { densidad: 1.6, colorFn: () => [1, 0.8, 0.3] });
+    corr.fijarCaminos([{ puntos: pts, magnitudes: [], motivo: 'cerrada' }], { densidad: 1.6, colorFn: colorCorriente });
     const pos = [], vec = [];
     for (let y = -5; y <= 5; y += 2.5) for (let z = -5; z <= 5; z += 2.5) for (let x = -8; x <= 8; x += 4) { pos.push(x, y, z); vec.push(conf.B, 0, 0); }
     flechas.actualizar(pos, vec, { longitud: 2.2, vmin: 1e-4, vmax: 1, modo: 'fija' });

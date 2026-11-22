@@ -352,8 +352,8 @@ export class Panel {
       const vacia = !this.hojas[h.id].children.length;
       this.raiz.querySelector(`.p-pest[data-hoja="${h.id}"]`).hidden = vacia;
     }
-    if (this.raiz.querySelector(`.p-pest[data-hoja="${this.activa}"]`).hidden) this.mostrarHoja('parametros');
-    else this.mostrarHoja(this.activa);
+    // cada escena se abre en Parámetros (ahí están el enunciado y los controles)
+    this.mostrarHoja('parametros');
   }
 
   /** El cuaderno informa el resultado de sus verificaciones; se muestra en la pestaña y en la barra de estado. */

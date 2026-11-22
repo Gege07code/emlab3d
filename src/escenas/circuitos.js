@@ -9,6 +9,7 @@ import { MU0, G } from '../fisica/constantes.js';
 import { FlujoParticulas } from '../visual/campos.js';
 import { crearTubo, materiales, crearEtiqueta, crearHalo } from '../visual/objetos.js';
 import { rampaB } from './comun.js';
+import { PALETA } from '../visual/colores.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
 
 const CM = 0.01;
@@ -113,6 +114,21 @@ function crearNucleo(ctx, op) {
   const flujoB = new FlujoParticulas(2400, { tam: 3.4, escala: 260 });
   raiz.add(nucleo, bob, etGap, ...etq, flujoA, flujoB);
 
+  // resaltados del ejercicio guiado: cajas translúcidas sobre cada parte del circuito
+  const matRes = new THREE.MeshBasicMaterial({ color: PALETA.acento, transparent: true, opacity: 0.28, depthWrite: false });
+  const res = {};
+  const cajaRes = (nombre, sx, sy, sz, x, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), matRes);
+    m.position.set(x, 0, z); m.visible = false; m.renderOrder = 5;
+    raiz.add(m); res[nombre] = m;
+  };
+  cajaRes('bobina', wExt + 6, d + 6, 20, -W, 0);
+  cajaRes('col1', wExt + 1.5, d + 1.5, 2 * H + wExt + 1.5, -W, 0);
+  cajaRes('col3', wExt + 1.5, d + 1.5, 2 * H + wExt + 1.5, W, 0);
+  cajaRes('col2', wCen + 1.5, d + 1.5, largoCen + 1.5, 0, 0);
+  cajaRes('gap', wCen + 4, d + 4, gapVis + 3, 0, 0);
+  const resaltar = (...n) => { for (const [k, m] of Object.entries(res)) m.visible = n.includes(k); };
+
   // ── Panel ──
   const sP = panel.seccion('Parámetros');
   const cambiar = (k) => (v) => { c[k] = v; recalcular(); };
@@ -182,7 +198,47 @@ function crearNucleo(ctx, op) {
     ]);
   }
   recalcular();
+  const vistaGeneral = [[47, -143, 58], [4, 0, -2]];
+  const pasos = op.ejercicio === 'P2-1' ? [
+    {
+      titulo: 'El problema',
+      texto: () => `Un núcleo de hierro de tres columnas ($\\mu_r=${tex(c.mur, 4)}$, profundidad ${fmt(c.prof, 3)} cm) tiene una bobina de $N=${c.N}$ vueltas en la columna izquierda con $i=${tex(c.i, 3)}$ A. La columna central tiene un entrehierro de ${fmt(c.lg / 10, 3)} cm. Se pide el flujo y la densidad de flujo en cada columna.`,
+      camara: vistaGeneral, alEntrar: () => resaltar(),
+    },
+    {
+      titulo: '1 · La bobina es la «fuente» del circuito',
+      texto: () => `La bobina produce la fuerza magnetomotriz, que hace el papel de la fuente de tensión: $$\\mathcal F=N\\,i=(${c.N})(${tex(c.i, 3)})=${tex(r.F, 4)}\\ \\mathrm{A{\\cdot}v}$$`,
+      camara: [[-18, -78, 32], [-37, 0, 0]], alEntrar: () => resaltar('bobina'),
+    },
+    {
+      titulo: '2 · Reluctancia de las columnas laterales',
+      texto: () => `Cada tramo de hierro se comporta como una resistencia: $\\mathcal R=l/(\\mu A)$. Con $l_1=l_3=108$ cm: $$\\mathcal R_1=\\mathcal R_3=${tex(r.R1, 4)}\\ \\mathrm{A{\\cdot}v/Wb}$$`,
+      camara: vistaGeneral, alEntrar: () => resaltar('col1', 'col3'),
+    },
+    {
+      titulo: '3 · El entrehierro domina la columna central',
+      texto: () => `Aunque mide solo ${fmt(c.lg / 10, 3)} cm, el aire tiene $\\mu_0$, unas ${fmt(c.mur, 4)} veces menos que el hierro. Con el área aumentada un ${fmt(c.marginal, 2)} % por efecto marginal: $$\\mathcal R_g=\\frac{l_g}{\\mu_0 A_g}=${tex(r.Rg, 4)}\\quad\\text{frente a}\\quad \\mathcal R_{2Fe}=${tex(r.R2Fe, 4)}$$ El entrehierro aporta el ${fmt((100 * r.Rg) / (r.Rg + r.R2Fe), 3)} % de la reluctancia de su columna.`,
+      camara: [[16, -62, 14], [0, 0, 0]], alEntrar: () => resaltar('gap'),
+    },
+    {
+      titulo: '4 · Circuito equivalente',
+      texto: () => `La columna central ($\\mathcal R_2=\\mathcal R_{2Fe}+\\mathcal R_g$) y la derecha ($\\mathcal R_3$) quedan en paralelo, y ambas en serie con la izquierda: $$\\mathcal R_{eq}=\\mathcal R_1+\\frac{\\mathcal R_2\\,\\mathcal R_3}{\\mathcal R_2+\\mathcal R_3}=${tex(r.Req, 4)}\\ \\mathrm{A{\\cdot}v/Wb}$$ El diagrama completo está en la pestaña Parámetros.`,
+      camara: vistaGeneral, alEntrar: () => resaltar('col1', 'col2', 'col3'),
+    },
+    {
+      titulo: '5 · Flujos: el entrehierro desvía el flujo hacia la derecha',
+      texto: () => `$$\\Phi_1=\\frac{\\mathcal F}{\\mathcal R_{eq}}=${texSI(r.phi1, 'Wb', 4)},\\quad \\Phi_2=${texSI(r.phi2, 'Wb', 4)},\\quad \\Phi_3=${texSI(r.phi3, 'Wb', 4)}$$ Las partículas azules muestran el reparto: más densas donde hay más flujo. Se cumple $\\Phi_1=\\Phi_2+\\Phi_3$ (ley de nodos).`,
+      camara: [[40, -120, 70], [0, 0, 0]], alEntrar: () => resaltar(),
+    },
+    {
+      titulo: '6 · Densidades de flujo y verificación',
+      texto: () => `$B=\\Phi/A$: $$B_1=${tex(r.B1, 3)}\\ \\mathrm T,\\quad B_2=${tex(r.B2, 3)}\\ \\mathrm T,\\quad B_3=${tex(r.B3, 3)}\\ \\mathrm T$$ Coinciden con el cuaderno (0,842; 0,330; 0,293 T). El simulador además resuelve el circuito por el método de nodos, un camino independiente, y la diferencia es menor a 0,001 %.`,
+      camara: vistaGeneral, alEntrar: () => resaltar('col1', 'col2', 'col3'),
+    },
+  ] : null;
   return {
+    pasos,
+    alCerrarGuia: () => resaltar(),
     actualizar(dt) { flujoA.actualizar(dt, 14 * Math.min(1.5, c.i / 2 + 0.05)); flujoB.actualizar(dt, 14 * Math.min(1.5, c.i / 2 + 0.05)); },
   };
 }
@@ -190,14 +246,14 @@ function crearNucleo(ctx, op) {
 function diagramaNucleo(r) {
   const f = (v) => fmt(v, 4);
   return `<svg viewBox="0 0 340 190" style="width:100%;height:auto" role="img" aria-label="Circuito magnético equivalente">
-  <style>text{font:11px Inter,sans-serif;fill:#c8d3e0}.v{font:10.5px 'JetBrains Mono',monospace;fill:#7dd3fc}.r{fill:#16202e;stroke:#8b96a5;stroke-width:1.4}.w{stroke:#8b96a5;stroke-width:1.6;fill:none}</style>
+  <style>text{font:11px var(--sans);fill:var(--tinta-2)}.v{font:10.5px var(--sans);font-weight:600;fill:var(--b)}.r{fill:var(--sup-2);stroke:var(--tinta-3);stroke-width:1.4}.w{stroke:var(--tinta-3);stroke-width:1.6;fill:none}.f{fill:var(--s)}</style>
   <path class="w" d="M40 40H300V150H40Z M170 40V150"/>
   <rect class="r" x="95" y="31" width="50" height="18" rx="3"/><text x="120" y="25" text-anchor="middle">ℛ₁</text><text class="v" x="120" y="64" text-anchor="middle">${f(r.R1)}</text>
   <rect class="r" x="161" y="60" width="18" height="30" rx="3"/><text x="188" y="72">ℛ₂Fe</text><text class="v" x="188" y="85">${f(r.R2Fe)}</text>
-  <rect class="r" x="161" y="100" width="18" height="30" rx="3" style="stroke:#7dd3fc"/><text x="188" y="112">ℛg</text><text class="v" x="188" y="125">${f(r.Rg)}</text>
+  <rect class="r" x="161" y="100" width="18" height="30" rx="3" style="stroke:var(--b)"/><text x="188" y="112">ℛg</text><text class="v" x="188" y="125">${f(r.Rg)}</text>
   <rect class="r" x="291" y="80" width="18" height="30" rx="3"/><text x="270" y="72" text-anchor="end">ℛ₃</text><text class="v" x="286" y="125" text-anchor="end">${f(r.R3)}</text>
-  <circle cx="40" cy="95" r="15" fill="#16202e" stroke="#fbbf24" stroke-width="1.6"/><text x="40" y="99" text-anchor="middle" style="fill:#fbbf24">ℱ</text>
-  <text x="10" y="128" style="fill:#fbbf24">${f(r.F)} A·v</text>
+  <circle cx="40" cy="95" r="15" style="fill:var(--sup);stroke:var(--s)" stroke-width="1.6"/><text x="40" y="99" text-anchor="middle" class="f">ℱ</text>
+  <text x="10" y="128" class="f">${f(r.F)} A·v</text>
   <text class="v" x="60" y="172">Φ₁=${fmtSI(r.phi1, 'Wb')}</text><text class="v" x="150" y="172">Φ₂=${fmtSI(r.phi2, 'Wb')}</text><text class="v" x="240" y="172">Φ₃=${fmtSI(r.phi3, 'Wb')}</text>
   </svg>`;
 }

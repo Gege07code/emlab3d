@@ -11,6 +11,7 @@ import poynting from './poynting.js';
 import precipitador from './precipitador.js';
 import tms from './tms.js';
 import lorentz from './lorentz.js';
+import lineas from './lineas.js';
 
 export const GRUPOS = [
   { id: 'electro', titulo: 'Electrostática' },
@@ -20,7 +21,7 @@ export const GRUPOS = [
   { id: 'bio', titulo: 'Bioelectromagnetismo' },
 ];
 
-export const ESCENAS = [inicio, electrostatica, gauss, precipitador, magnetostatica, lorentz, circuitos, induccion, poynting, ondas, tms];
+export const ESCENAS = [inicio, electrostatica, gauss, precipitador, magnetostatica, lorentz, circuitos, induccion, poynting, lineas, ondas, tms];
 
 /** Ejercicios de las prácticas y del parcial que el simulador puede cargar. */
 export const EJERCICIOS = [
@@ -33,5 +34,6 @@ export const EJERCICIOS = [
   { id: 'P2-2', escena: 'circuitos', titulo: 'Práctica 2 · Ej. 2: electroimán de herradura', opciones: { modelo: 'electroiman' } },
   { id: 'P2-3', escena: 'poynting', titulo: 'Práctica 2 · Ej. 3: balance de energía en un resistor' },
   { id: 'P2-4', escena: 'induccion', titulo: 'Práctica 2 · Ej. 4: espira con campo que se apaga', opciones: { modo: 'espira' } },
+  { id: 'P2-5', escena: 'lineas', titulo: 'Práctica 2 · Ej. 5: línea de transmisión de 500 kV' },
   { id: 'Parcial', escena: 'circuitos', titulo: '2.º parcial: reluctancia del toroide', opciones: { modelo: 'toroide' } },
 ];
