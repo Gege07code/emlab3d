@@ -12,6 +12,7 @@ import { marcasLogSigno } from '../nucleo/barracolor.js';
 import { tema, colorNum } from '../nucleo/tema.js';
 import { rampaE, crearSonda, textoTiempo } from './comun.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
+import { abrirEnLaboratorio } from '../lab/abrir.js';
 
 const CM = 0.01, NC = 1e-9, GR = 1e-3;
 const LIM = 13;          // semiancho de la región visible [cm]
@@ -184,6 +185,13 @@ export default {
       { texto: '− Negativa', tipo: 'neg', alHacerClic: () => { agregarCarga((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 0, -3, true); recalcular(); } },
       { texto: 'Quitar', alHacerClic: () => quitarCarga(sel) },
     ]);
+    sCargas.botones([{
+      texto: 'Abrir en el laboratorio libre', titulo: 'Seguir con estas cargas en el laboratorio (agregar distribuciones, Gauss, voltímetro…)',
+      alHacerClic: () => abrirEnLaboratorio([
+        ...cargas.map((c, i) => ({ id: `q${i + 1}`, tipo: 'carga', visible: true, props: { q: c.q * 1e-9, p: [c.x * CM, c.y * CM, c.z * CM] } })),
+        { id: 'P1', tipo: 'sonda', visible: true, props: { p: [sonda.x * CM, sonda.y * CM, sonda.z * CM] } },
+      ]),
+    }]);
     const txtSel = sCargas.nota('');
     const sQ = sCargas.deslizador({ etiqueta: 'Carga q', min: -20, max: 20, paso: 0.1, valor: 5, unidad: 'nC',
       alCambiar: (v) => { const c = cargas[sel]; if (!c) return; c.q = Math.abs(v) < 0.05 ? 0.05 * Math.sign(v || 1) : v; c.vis.fijarCarga(c.q); actualizarEtiqueta(c); energia0 = null; recalcular(); } });

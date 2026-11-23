@@ -692,7 +692,54 @@ export default {
       }
     }
 
+    // ── Tutorial de primera visita (también con N o el botón de guía) ──
+    const vistaTut = [[16, -27, 17], [0, 0, 0]];
+    const tutorial = [
+      {
+        titulo: 'Laboratorio libre: arma tu propio experimento',
+        texto: 'EMLab 3D tiene tres partes: este <b>laboratorio libre</b>, los <b>experimentos temáticos</b> de cada tema y los <b>ejercicios de la materia</b> resueltos paso a paso (en el árbol de la izquierda). Avanza con <kbd>N</kbd> o con la flecha; vuelve con <kbd>B</kbd>.',
+        camara: vistaTut,
+      },
+      {
+        titulo: '1 · Insertar objetos',
+        texto: 'La barra del visor tiene <b>+q</b> y <b>−q</b> y los menús <b>Distribuciones</b>, <b>Corrientes</b>, <b>Instrumentos</b>, <b>Dinámica</b> y <b>Leyes</b>. Debajo está la <b>barra de comandos</b>: escribe por ejemplo <code>Carga(2 nC; (3; 0; 0) cm)</code> y pulsa Enter. Ahora abrimos el ejemplo del dipolo.',
+        camara: vistaTut, alEntrar: () => abrirEjemplo('dipolo'),
+      },
+      {
+        titulo: '2 · Mover y editar',
+        texto: 'Arrastra cualquier objeto en el visor (con <kbd>Mayús</kbd>, en vertical). A la derecha está la <b>lista de objetos</b> (como en GeoGebra) y, al seleccionar uno, sus <b>propiedades</b> con unidades. Todo se deshace con <kbd>Ctrl+Z</kbd>.',
+        camara: [[8, -20, 22], [0, 0, 0]],
+      },
+      {
+        titulo: '3 · Ley de Gauss viva',
+        texto: 'La superficie gaussiana G1 encerraba solo a q1: el flujo era $Q/\\varepsilon_0$. La agrandamos hasta encerrar las dos cargas: el flujo neto se anula. El cuaderno compara el flujo integrado con la carga encerrada calculada por geometría.',
+        camara: vistaTut, alEntrar: () => { if (doc.obtener('G1')) doc.modificar('G1', { tam: 0.06, c: [0, 0, 0] }); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+      {
+        titulo: '4 · Corrientes y ley de Ampère',
+        texto: 'Dos hilos con corriente, brújulas que se orientan con B y un lazo de Ampère: $\\oint\\vec B\\cdot d\\vec l=\\mu_0 I_{enc}$. Arrastra el lazo para encerrar uno, los dos o ningún hilo.',
+        camara: [[12, -30, 22], [0, 0, 0]], alEntrar: () => { abrirEjemplo('hilos'); ctx.panel.mostrarHoja('cuaderno'); },
+      },
+      {
+        titulo: '5 · Inducción de Faraday',
+        texto: 'Un imán atraviesa una espira de 100 vueltas: en la pestaña Gráficas, $\\varepsilon=-d\\Phi/dt$ da dos pulsos de signo opuesto. Las flechas amarillas de la espira muestran el sentido de la corriente inducida (ley de Lenz).',
+        camara: [[14, -24, 12], [0, 0, 0]], alEntrar: () => { abrirEjemplo('imanEspira'); ctx.panel.mostrarHoja('graficas'); },
+      },
+      {
+        titulo: '6 · Guardar y compartir',
+        texto: 'En <b>Archivo</b>: <b>Compartir</b> copia un enlace con el experimento (quien lo abre ve lo mismo), y <b>Guardar</b> o <b>Abrir</b> usan un archivo. En el árbol está también el <b>laboratorio de ondas</b> (FDTD). Cierra este tutorial con <kbd>Esc</kbd>.',
+        camara: vistaTut, alEntrar: () => ctx.panel.mostrarHoja('parametros'),
+      },
+    ];
+    try {
+      if (!localStorage.getItem('emlab3d.tutorial.lab')) {
+        localStorage.setItem('emlab3d.tutorial.lab', '1');
+        setTimeout(() => { if (app.definicion?.id === 'lab' && !app.guia) app.iniciarGuia(); }, 1200);
+      }
+    } catch { /* sin almacenamiento: no se abre solo */ }
+
     return {
+      pasos: tutorial,
       documento: doc,
       dinamica: din,
       vistas,            // para depurar y para las pruebas automáticas

@@ -6,6 +6,7 @@ import './estilos.css';
 import { App } from './nucleo/app.js';
 import { tema } from './nucleo/tema.js';
 import { ESCENAS, GRUPOS, EJERCICIOS } from './escenas/indice.js';
+import { AYUDA_COMANDOS } from './lab/comandos.js';
 import { ICONOS, HERR } from './nucleo/iconos.js';
 import { formula } from './nucleo/ui.js';
 
@@ -224,7 +225,10 @@ function abrirDialogo(tipo) {
   if (tipo === 'ayuda') {
     d.querySelector('.d-tit').textContent = 'Atajos de teclado';
     d.querySelector('.d-cuerpo').innerHTML = `<table class="tabla"><tbody>${ATAJOS.map(([k, t]) => `<tr><td style="width:120px">${k.split(' · ').map((x) => `<kbd>${x}</kbd>`).join(' ')}</td><td>${t}</td></tr>`).join('')}</tbody></table>
-      <p style="margin-top:12px">Ratón: arrastrar para girar, botón derecho para desplazar y rueda para acercar. Los valores de los parámetros se pueden escribir directamente (por ejemplo «44,9 kV»).</p>`;
+      <p style="margin-top:12px">Ratón: arrastrar para girar, botón derecho para desplazar y rueda para acercar. Los valores de los parámetros se pueden escribir directamente (por ejemplo «44,9 kV»).</p>
+      <h3 style="margin:16px 0 6px;font-size:14px">Barra de comandos del laboratorio libre</h3>
+      <p style="margin:0 0 6px;color:var(--tinta-2)">Argumentos separados con «;», coma o punto decimal. Sin unidad: cm, nC, nC/m, nC/m² y A. <kbd>Tab</kbd> completa; <kbd>↑</kbd> <kbd>↓</kbd> recorren el historial.</p>
+      <table class="tabla"><tbody>${AYUDA_COMANDOS.map(([c, t]) => `<tr><td><code style="font:12px var(--mono)">${c}</code></td><td>${t}</td></tr>`).join('')}</tbody></table>`;
   } else {
     d.querySelector('.d-tit').textContent = 'Acerca de EMLab 3D';
     d.querySelector('.d-cuerpo').innerHTML = `<p><b>EMLab 3D</b> es el proyecto final de ELT 220 Electromagnetismo (USFX, gestión 2/2026), docente Ing. Alberto Flores Burgos.</p>

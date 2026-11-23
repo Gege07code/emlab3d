@@ -3,6 +3,7 @@
 // Unidades de escena: 1 unidad = 1 cm.
 
 import * as THREE from 'three';
+import { abrirEnLaboratorio } from '../lab/abrir.js';
 import {
   crearConductor, unirConductores, campoB, puntosEspira, puntosSolenoide, puntosRecta, analitico,
 } from '../fisica/magnetostatica.js';
@@ -74,6 +75,22 @@ export default {
     const sF = panel.seccion('Fuente de corriente');
     sF.selector({ etiqueta: 'Configuración', desplegable: true, opciones: Object.entries(FUENTES).map(([valor, texto]) => ({ valor, texto })),
       valor: conf.fuente, alCambiar: (v) => { conf.fuente = v; ajustarControles(); colocarSonda(); construir(); } });
+    sF.botones([{
+      texto: 'Abrir en el laboratorio libre', titulo: 'Seguir con estas corrientes en el laboratorio (brújulas, lazo de Ampère, espira de Faraday…)',
+      alHacerClic: () => {
+        const f = conf.fuente, I = conf.I, R = conf.R * CM, o = [];
+        const hilo = (id, x, corr) => o.push({ id, tipo: 'hilo', visible: true, props: { I: corr, a: [x, 0, -0.3], b: [x, 0, 0.3] } });
+        const espira = (id, z, corr) => o.push({ id, tipo: 'espira', visible: true, props: { I: corr, forma: 'circular', R, c: [0, 0, z], n: [0, 0, 1] } });
+        if (f === 'hilo') hilo('H1', 0, I);
+        if (f === 'doshilos') { hilo('H1', -(conf.d * CM) / 2, I); hilo('H2', (conf.d * CM) / 2, conf.mismoSentido ? conf.I2 : -conf.I2); }
+        if (f === 'espira') espira('S1', 0, I);
+        if (f === 'solenoide') o.push({ id: 'N1', tipo: 'solenoide', visible: true, props: { I, N: conf.N, R, L: conf.L * CM, c: [0, 0, 0], n: [0, 0, 1] } });
+        if (f === 'helmholtz' || f === 'antihelmholtz') { espira('S1', -R / 2, conf.N * I); espira('S2', R / 2, (f === 'helmholtz' ? 1 : -1) * conf.N * I); }
+        o.push({ id: 'P1', tipo: 'sonda', visible: true, props: { p: [sonda.x * CM, sonda.y * CM, sonda.z * CM] } });
+        o.push({ id: 'Bj1', tipo: 'brujula', visible: true, props: { rejilla: '9', tam: 0.2, p: [0, 0, -0.05] } });
+        abrirEnLaboratorio(o);
+      },
+    }]);
     const sI = sF.deslizador({ etiqueta: 'Corriente I', min: 0.1, max: 50, valor: conf.I, log: true, unidad: 'A', alCambiar: (v) => { conf.I = v; construir(); } });
     const sI2 = sF.deslizador({ etiqueta: 'Corriente del 2.º hilo I₂', min: 0.1, max: 50, valor: conf.I2, log: true, unidad: 'A', alCambiar: (v) => { conf.I2 = v; construir(); } });
     const swS = sF.interruptor({ etiqueta: 'Corrientes en el mismo sentido', valor: conf.mismoSentido, alCambiar: (v) => { conf.mismoSentido = v; construir(); } });

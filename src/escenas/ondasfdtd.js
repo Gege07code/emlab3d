@@ -382,7 +382,37 @@ export default {
 
     abrirEjemplo('puntual');
 
+    const tutorial = [
+      {
+        titulo: 'Laboratorio de ondas: Maxwell en el tiempo',
+        texto: 'Aquí las ecuaciones de Maxwell se resuelven paso a paso en el tiempo (método FDTD de Yee) en la tarjeta gráfica. La superficie muestra $E_z$: rojo positivo, azul negativo. Avanza con <kbd>N</kbd>.',
+        camara: [[0, -34, 30], [0, 2, 0]], alEntrar: () => abrirEjemplo('puntual'),
+      },
+      {
+        titulo: '1 · Doble rendija',
+        texto: 'Una onda plana atraviesa dos rendijas: detrás aparecen franjas de interferencia. En «Vista → Intensidad promedio» se ven las franjas; el cuaderno las mide y las compara con $\\mathrm{sen}\\,\\theta=\\lambda/d$.',
+        camara: [[0, -30, 34], [4, 2, 0]], alEntrar: () => abrirEjemplo('rendija'),
+      },
+      {
+        titulo: '2 · Pinta tu propio experimento',
+        texto: 'Con la barra del visor eliges una herramienta: <b>Fuente</b> (clic), <b>Conductor</b>, <b>Dieléctrico</b> o <b>Absorbente</b> (arrastra para pintar) y <b>Sonda</b>. «Mover vista» vuelve a girar la cámara.',
+        camara: [[0, -6, 46], [0, 0, 0]], alEntrar: () => abrirEjemplo('jaula'),
+      },
+      {
+        titulo: '3 · Antenas que dirigen el haz',
+        texto: 'Ocho fuentes con un desfase entre vecinas forman un haz que gira: mueve «Desfase entre fuentes vecinas». Cada experimento se comprueba contra la versión en CPU (cuaderno).',
+        camara: [[0, -34, 30], [0, 2, 0]], alEntrar: () => abrirEjemplo('arreglo'),
+      },
+    ];
+    try {
+      if (!localStorage.getItem('emlab3d.tutorial.ondas')) {
+        localStorage.setItem('emlab3d.tutorial.ondas', '1');
+        setTimeout(() => { if (app.definicion?.id === 'ondas2d' && !app.guia) app.iniciarGuia(); }, 1200);
+      }
+    } catch { /* sin almacenamiento */ }
+
     return {
+      pasos: tutorial,
       solver: { cpu, gpu, compararGPU, medirFranjas },
       actualizar(dt) {
         if (!dt) return;
