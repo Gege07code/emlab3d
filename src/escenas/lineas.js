@@ -133,8 +133,8 @@ export default {
     const gen = new THREE.Mesh(new THREE.BoxGeometry(3, 8, 5), matCaja); gen.position.set(X0 - 3.4, 0, 2.5);
     const matCarga = new THREE.MeshStandardMaterial({ color: tema.claro ? 0xc9d0d9 : 0x3a414c, roughness: 0.6, metalness: 0.2, emissive: 0x000000 });
     const carga = new THREE.Mesh(new THREE.BoxGeometry(3, 8, 5), matCarga); carga.position.set(X1 + 3.4, 0, 2.5);
-    const etGen = crearEtiqueta('', ''); etGen.position.set(X0 - 3.4, 0, 6.2);
-    const etCarga = crearEtiqueta('', ''); etCarga.position.set(X1 + 3.4, 0, 6.2);
+    const etGen = crearEtiqueta('', ''); etGen.position.set(X0 + 3, 0, 8.6);
+    const etCarga = crearEtiqueta('', ''); etCarga.position.set(X1 - 3, 0, 8.6);   // sobre la última torre: al costado se cortaba
     const etLargo = crearEtiqueta('', 'tenue'); etLargo.position.set(0, -4.5, 0.3);
     raiz.add(gen, carga, etGen, etCarga, etLargo);
     // «osciloscopio»: plano translúcido con la onda de la fase a sobre la línea
@@ -170,10 +170,14 @@ export default {
     const ctlR = sLin.deslizador({ etiqueta: 'Resistencia R (pérdidas)', min: 0, max: 0.5, paso: 0.005, valor: c.R, unidad: 'Ω/km', alCambiar: (v) => { c.R = v; recal(); } });
     const ctlG = sLin.deslizador({ etiqueta: 'Conductancia G (pérdidas)', min: 0, max: 2, paso: 0.01, valor: c.G, unidad: 'µS/km', alCambiar: (v) => { c.G = v; recal(); } });
     const sOp = panel.seccion('Operación');
-    const ctlF = sOp.deslizador({ etiqueta: 'Frecuencia f', min: 10, max: 1000, valor: c.f, log: true, unidad: 'Hz', alCambiar: (v) => { c.f = v; recal(); } });
+    const ctlF = sOp.deslizador({ etiqueta: 'Frecuencia f', min: 10, max: 5000, valor: c.f, log: true, unidad: 'Hz', alCambiar: (v) => { c.f = v; recal(); } });
     const ctlLargo = sOp.deslizador({ etiqueta: 'Longitud ℓ', min: 10, max: 3000, valor: c.largo, log: true, unidad: 'km', alCambiar: (v) => { c.largo = v; recal(); } });
     sOp.deslizador({ etiqueta: 'Tensión de línea', min: 69, max: 765, paso: 1, valor: c.VLL, unidad: 'kV', alCambiar: (v) => { c.VLL = v; recal(); } });
-    sOp.botones([{ texto: 'Datos del P2-5', tipo: 'prim', alHacerClic: () => restaurarP25() }]);
+    sOp.botones([
+      { texto: 'Datos del P2-5', tipo: 'prim', alHacerClic: () => restaurarP25() },
+      { texto: 'Ver la onda estacionaria (ℓ = 2λ)', alHacerClic: () => verOndaLarga() },
+    ]);
+    const notaCorta = sOp.nota('');
     const sCarga = panel.seccion('Carga en el extremo receptor');
     const ctlCarga = sCarga.selector({ opciones: Object.entries(CARGAS).map(([valor, texto]) => ({ valor, texto })), valor: c.carga, alCambiar: (v) => { c.carga = v; ctlRL.el.hidden = v !== 'resistiva'; recal(); } });
     const ctlRL = sCarga.deslizador({ etiqueta: 'Resistencia de carga R_L', min: 10, max: 10000, valor: c.RL, log: true, unidad: 'Ω', alCambiar: (v) => { c.RL = v; recal(); } });
@@ -209,6 +213,16 @@ export default {
       ctlL.fijar(P25.L, false); ctlC.fijar(P25.C, false); ctlR.fijar(0, false); ctlG.fijar(0, false);
       ctlF.fijar(P25.f, false); ctlLargo.fijar(P25.largo, false);
       Object.assign(c, { L: P25.L, C: P25.C, R: 0, G: 0, f: P25.f, largo: P25.largo });
+      recal();
+    }
+
+    /** Sube la frecuencia para que en la línea quepan dos longitudes de onda y la deja en vacío:
+     *  así se ve la onda estacionaria con sus nodos (a 60 Hz, 300 km son solo el 6 % de λ). */
+    function verOndaLarga() {
+      const v = 1 / Math.sqrt((c.L * 1e-3) * (c.C * 1e-6));       // km/s (L y C por km)
+      const f = Math.min(5000, Math.max(10, (2 * v) / c.largo));
+      ctlF.fijar(f, false); c.f = f;
+      ctlCarga.fijar('abierta', false); c.carga = 'abierta'; ctlRL.el.hidden = true;
       recal();
     }
 
@@ -249,10 +263,16 @@ export default {
       }
       nodos.geometry.dispose();
       nodos.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pn.length ? pn : [0, 0, -99, 0, 0, -99], 3));
-      etLambda.position.set(Math.min(fin, X1 + 2), -4.2, 1.2);
-      etLambda.element.textContent = lamVis > LVIS * 1.3
-        ? `λ = ${fmt(par.lambda / KM, 4)} km → (${fmt(par.lambda / largo, 3)} veces la línea)`
+      // etiqueta de λ: debajo de la regla, dentro de la vista (antes quedaba al final de la regla y se cortaba)
+      const largaFuera = lamVis > LVIS * 1.3;
+      etLambda.position.set(largaFuera ? X0 + 10 : Math.max(X0 + 8, Math.min((X0 + fin) / 2, X1 - 8)), -8.5, 0.15);
+      etLambda.element.textContent = largaFuera
+        ? `λ = ${fmt(par.lambda / KM, 4)} km = ${fmt(par.lambda / largo, 3)} ℓ (la regla sigue fuera de la línea)`
         : `λ = ${fmt(par.lambda / KM, 4)} km`;
+      const fr = largo / par.lambda;
+      notaCorta.innerHTML = fr < 0.25
+        ? `Con estos datos la línea mide el ${fmt(100 * fr, 2)} % de λ: por eso v(x, t) se ve casi plana (toda la línea oscila casi en fase). El botón «ℓ = 2λ» sube la frecuencia para ver la onda estacionaria.`
+        : '';
       etGen.element.textContent = `Generador · ${fmt(c.VLL, 3)} kV · ${fmt(c.f, 3)} Hz`;
       etCarga.element.textContent = c.carga === 'resistiva' ? `Carga R_L = ${fmtSI(c.RL, 'Ω')}` : `Carga: ${CARGAS_TXT[c.carga]}`;
       etLargo.element.textContent = `ℓ = ${fmt(c.largo, 4)} km (longitud comprimida; torres no a escala)`;

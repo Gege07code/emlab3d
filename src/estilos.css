@@ -164,7 +164,10 @@ body.en-portada .herramientas .solo-escena { display: none; }
 .a-ej { padding-left: 26px; }
 .a-ej code { font: 600 11.5px var(--mono); color: var(--tinta-3); min-width: 46px; }
 .a-ej.activa code { color: var(--acento); }
-.a-ej span { overflow: hidden; text-overflow: ellipsis; }
+.a-ej { white-space: normal; align-items: flex-start; line-height: 1.3; padding-top: 4px; padding-bottom: 4px; }
+.a-ej code { padding-top: 1px; }
+/* los títulos de los ejercicios ocupan hasta dos líneas (el título completo sigue en la descripción emergente) */
+.a-ej span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .a-sep { height: 1px; background: var(--borde); margin: 8px 10px; }
 
 /* ── Visor 3D ─────────────────────────────────────────── */
@@ -442,10 +445,13 @@ kbd { font: 600 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--bo
   body, body.en-portada {
     grid-template-areas: 'menu' 'herr' 'visor' 'panel';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 32px 38px 58vh auto;
+    grid-template-rows: 32px auto 58vh auto;
     height: auto; overflow: auto;
   }
-  body.en-portada { grid-template-rows: 32px 38px auto 0; }
+  body.en-portada { grid-template-rows: 32px auto auto 0; }
+  /* en el celular la barra de herramientas pasa a dos filas en lugar de cortarse a la derecha */
+  .herramientas { flex-wrap: wrap; overflow: visible; padding: 3px 6px; row-gap: 2px; min-height: 38px; }
+  .hb-sep { margin: 0 3px; }
   body.en-portada .visor { min-height: calc(100vh - 70px); }
   .estado { display: none; }
   .menus .m-raiz:not(.m-movil) { display: none; }

@@ -15,6 +15,7 @@ import { marcasLineal } from '../nucleo/barracolor.js';
 import { rampaB } from './comun.js';
 import { SerieTiempo } from '../nucleo/grafica.js';
 import { tex, texSI, fmt, fmtSI } from '../nucleo/formato.js';
+import { tema } from '../nucleo/tema.js';
 
 const CM = 0.01;
 const R_CABEZA = 9.2;   // cuero cabelludo [cm]
@@ -61,12 +62,12 @@ export default {
       { color: '#fbbf24', texto: '|E| inducido en la corteza' }, { color: '#c87533', texto: 'Bobina' },
       { color: '#38bdf8', texto: 'Campo B', linea: true }, { color: '#ffffff', texto: 'Neuronas estimuladas' },
     ]);
-    // barra de colores de la corteza: misma regla que colorear() (lineal hasta 200 V/m sobre el tono base)
+    // barra de colores de la corteza: misma regla que colorear() (lineal hasta 300 V/m sobre el tono base)
     const baseCorteza = [0.2, 0.15, 0.17];
     hud.barraColor({
       titulo: '|E| inducido (pico)',
       mapa: (t) => { const cc = mapaCalor(0.08 + 0.92 * t), m = Math.min(1, t * 1.4); return baseCorteza.map((b, i) => b * (1 - m) + cc[i] * m); },
-      marcas: marcasLineal(0, 200, 'V/m', 4),
+      marcas: marcasLineal(0, 300, 'V/m', 4),
     });
     const c = { tipo: 'ocho', I0: 5, f: 3.2, th: 30, ph: 160, psi: 45, Eth: 100, N: 10, lineas: true }; // kA, kHz, grados, V/m
     const est = { t: 0, disparo: false };
@@ -161,7 +162,8 @@ export default {
       void rr;
       const k = 1 / Math.sqrt((n.x / ESC_CABEZA.x) ** 2 + (n.y / ESC_CABEZA.y) ** 2 + (n.z / ESC_CABEZA.z) ** 2);
       const sup = n.clone().multiplyScalar(R_CABEZA * k);
-      const centro = sup.clone().addScaledVector(n, 1.3);
+      // plano de los devanados: la cara inferior de la carcasa (espesor 1,1 cm) apoya en el cuero cabelludo
+      const centro = sup.clone().addScaledVector(n, 0.6);
       const ref = Math.abs(n.z) < 0.95 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
       const u0 = new THREE.Vector3().crossVectors(ref, n).normalize();
       const v0 = new THREE.Vector3().crossVectors(n, u0).normalize();
@@ -173,7 +175,7 @@ export default {
     function construir() {
       base = marcoBobina();
       const { centro, u, v, n } = base;
-      for (const o of [...grupoBob.children, ...carcasa.children]) { o.geometry?.dispose(); o.parent.remove(o); }
+      for (const o of [...grupoBob.children, ...carcasa.children]) { o.traverse((h) => h.geometry?.dispose()); o.parent.remove(o); }
       const lazos = c.tipo === 'ocho' ? [{ d: 3.7, R: 3.5, s: 1 }, { d: -3.7, R: 3.5, s: -1 }] : [{ d: 0, R: 4.5, s: 1 }];
       const partes = [];
       const matCobre = materiales.cobre();
@@ -188,13 +190,20 @@ export default {
         partes.push(crearConductor(new Float64Array(ptsM), c.N, true)); // N vueltas: corriente efectiva N·I por amperio
         grupoBob.add(crearTubo([...ptsCm, ptsCm[0], ptsCm[1], ptsCm[2]], 0.35, matCobre, { segmentos: 200 }));
       }
-      // carcasa plástica de la bobina
-      const forma = new THREE.Mesh(
-        c.tipo === 'ocho' ? new THREE.BoxGeometry(16.5, 8.5, 1.1) : new THREE.CylinderGeometry(5.6, 5.6, 1.1, 48).rotateX(Math.PI / 2),
-        new THREE.MeshPhysicalMaterial({ color: 0x1e293b, transparent: true, opacity: 0.35, roughness: 0.3, depthWrite: false }));
-      forma.position.copy(centro);
-      forma.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n));
-      carcasa.add(forma);
+      // carcasa plástica de la bobina: un disco por cada ala (en ocho, dos discos unidos, como las
+      // bobinas reales), translúcida y con contorno, para que se lea como la caja que envuelve el cobre
+      const matCarcasa = new THREE.MeshStandardMaterial({ color: tema.claro ? 0xe2e8f0 : 0x334155, transparent: true, opacity: tema.claro ? 0.45 : 0.3, roughness: 0.5, depthWrite: false });
+      const matContorno = new THREE.LineBasicMaterial({ color: tema.claro ? 0x64748b : 0x94a3b8, transparent: true, opacity: 0.8 });
+      const giro = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n));
+      for (const L of lazos) {
+        const geo = new THREE.CylinderGeometry(L.R + 1, L.R + 1, 1.1, 64).rotateX(Math.PI / 2);
+        const disco = new THREE.Mesh(geo, matCarcasa);
+        disco.position.copy(centro).addScaledVector(u, L.d);
+        disco.quaternion.copy(giro);
+        const contorno = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), matContorno);
+        disco.add(contorno);
+        carcasa.add(disco);
+      }
       cond = unirConductores(partes);
       // punto objetivo: proyección radial sobre la corteza
       const objetivo = base.n.clone().multiplyScalar(R_CORTEZA * 0.98).multiply(new THREE.Vector3(ESC_CABEZA.x, ESC_CABEZA.y, ESC_CABEZA.z * 0.94));
@@ -252,7 +261,7 @@ export default {
       for (let i = 0; i < pc.count; i++) {
         const E = Evert[i] * k;
         if (E >= c.Eth) { areaUmbral += dA; activas.push(i); }
-        const tt = Math.min(1, E / 200) * factor;
+        const tt = Math.min(1, E / 300) * factor;
         let cc = mapaCalor(0.08 + 0.92 * tt);
         if (E >= c.Eth && factor > 0.2) cc = [Math.min(1, cc[0] + 0.2), Math.min(1, cc[1] + 0.2), Math.min(1, cc[2] + 0.25)];
         // base gris rosada de la corteza

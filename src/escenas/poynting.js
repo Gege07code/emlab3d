@@ -60,6 +60,7 @@ export default {
     // flechas de S que fluyen hacia el resistor: RAYOS_Z niveles × RAYOS_TH direcciones × POR_RAYO flechas
     const RAYOS_Z = 6, RAYOS_TH = 14, POR_RAYO = 3;
     let faseS = 0;
+    let signoU = 1;   // último sentido de la corriente (para dibujar la dirección cuando i ≈ 0)
     const fS = new CampoFlechas(RAYOS_Z * RAYOS_TH * POR_RAYO, { color: 0xfbbf24, grosor: 1.25 });
     raiz.add(fE.malla, fH.malla, fS.malla);
     const etI = crearEtiqueta('', 'tenue');
@@ -166,11 +167,16 @@ export default {
         if (dt > 0) { serieP.agregar(t, Pin); serieJ.agregar(t, PJ); }
         g.serie('∮S·dA (entra)', serieP.datos, { color: '#fbbf24', ancho: 3 });
         g.serie('i²R (calor)', serieJ.datos, { color: '#ff7a45', estilo: 'discontinua', ancho: 1.6 });
+        const casiCero = Math.abs(i / im) < 0.15;
         etI.element.textContent = `i(t) = ${fmtSI(i, 'A')}`;
-        hud.tiempo(textoTiempo(t, 1));
+        hud.tiempo(casiCero ? `${textoTiempo(t, 1)} · i ≈ 0: en este instante S ≈ 0 (flechas tenues: solo la dirección)` : textoTiempo(t, 1));
 
         // flechas sobre la superficie
         const u = i / im;                       // −1..1
+        if (Math.abs(u) > 0.02) signoU = Math.sign(u);
+        // Cuando i ≈ 0 los campos casi desaparecen. Para que la escena no quede vacía se dibuja
+        // la forma de E y H con un largo mínimo y color tenue (el sentido es el de la última corriente).
+        const uv = signoU * Math.max(Math.abs(u), 0.22);
         const pe = [], ve = [], ph = [], vh = [];
         const r = c.a + 0.05;
         for (let k = 0; k < 6; k++) {
@@ -178,8 +184,8 @@ export default {
           for (let j = 0; j < 10; j++) {
             const th = (2 * Math.PI * j) / 10 + k * 0.3;
             const x = r * Math.cos(th), y = r * Math.sin(th);
-            pe.push(x * 1.05, y * 1.05, z); ve.push(0, 0, u);
-            ph.push(x * 1.25, y * 1.25, z + 0.3); vh.push(-Math.sin(th) * u, Math.cos(th) * u, 0);
+            pe.push(x * 1.05, y * 1.05, z); ve.push(0, 0, uv);
+            ph.push(x * 1.25, y * 1.25, z + 0.3); vh.push(-Math.sin(th) * uv, Math.cos(th) * uv, 0);
           }
         }
         fE.actualizar(pe, ve, { longitud: 1.1, vmax: 1, modo: 'lineal' });
@@ -202,12 +208,13 @@ export default {
             for (let m = 0; m < POR_RAYO; m++) {
               const s = (faseS + m / POR_RAYO + j * 0.013) % 1;
               const r = r0 + largoRayo * (1 - s);
-              const w = u * u * (r0 / r) * Math.min(1, s / 0.15);   // aparece suavemente al nacer
+              // peso ∝ |S| (mínimo 0,05 para que la dirección siga visible, en tenue, cuando i ≈ 0)
+              const w = Math.max(u * u, 0.05) * (r0 / r) * Math.min(1, s / 0.15);   // aparece suavemente al nacer
               pf.push(r * cx, r * cy, z); vf.push(-cx * w, -cy * w, 0);
             }
           }
         }
-        fS.actualizar(pf, vf, { longitud: 0.75, vmin: 0.02, vmax: 1, modo: 'fija' });
+        fS.actualizar(pf, vf, { longitud: 0.75, vmin: 0.005, vmax: 1, modo: 'fija' });
 
         const Pmed = c.Ief ** 2 * R;
         cuaderno.mostrar([
