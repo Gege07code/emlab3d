@@ -131,5 +131,54 @@ const campo = (x, y, z, o) => campoFuentes(fuentes, x, y, z, o);
   verificar('Carga sobre la superficie: se detecta (1 = sí)', tocaSuperficie(G1, { tipo: 'puntual', p: [-0.01, 0, 0], q: 1e-9 }) ? 1 : 0, 1, 0);
 }
 
+// ── A1b: disco, plano, cilindro y esfera ──
+{
+  const D = {
+    disco: { tipo: 'disco', c: [0.01, 0, 0], n: [0.2, 0.3, 1], R: 0.04, sigma: 50e-9 },
+    plano: { tipo: 'plano', c: [0, 0.01, 0], n: [0, 0.4, 1], a: 0.08, b: 0.05, sigma: 50e-9 },
+    cilindro: { tipo: 'cilindro', c: [0, 0, 0], n: [1, 0, 0.3], R: 0.02, L: 0.08, sigma: 50e-9 },
+  };
+  for (const [k, f] of Object.entries(D)) {
+    const d = discretizar(f, 250000);
+    for (const P of [[0.03, 0.05, 0.04], [0.06, 0.0, -0.01]]) {
+      verificar(`${k}: |E| en (${P}) vs 250 000 cargas`, mag(E([f], P)), mag(E(d, P)), 1e-3);
+      verificar(`${k}: V en (${P}) vs 250 000 cargas`, potencialFuentes([f], ...P), potencialFuentes(d, ...P), 1e-3);
+    }
+  }
+  const disco = { tipo: 'disco', c: [0, 0, 0], n: [0, 0, 1], R: 0.04, sigma: 50e-9 };
+  for (const z of [0.0005, 0.02]) verificar(`Disco: E en el eje (z = ${z} m) = σ/2ε₀ (1 − z/√(z² + R²))`, E([disco], [0, 0, z])[2], (50e-9 / (2 * EPS0)) * (1 - z / Math.hypot(z, 0.04)), 1e-6);
+  const grande = { tipo: 'plano', c: [0, 0, 0], n: [0, 0, 1], a: 40, b: 40, sigma: 50e-9 };
+  // rectángulo de semilados A, B a la altura h sobre su centro: E = (σ/πε₀) arctan(AB / (h√(A² + B² + h²)))
+  verificar('Plano de 40 m × 40 m: E en el centro (fórmula exacta del rectángulo)', E([grande], [0, 0, 0.01])[2], (50e-9 / (Math.PI * EPS0)) * Math.atan(400 / (0.01 * Math.sqrt(800 + 1e-4))), 1e-4);
+  verificar('Plano de 40 m × 40 m: casi σ/2ε₀ (plano infinito)', E([grande], [0, 0, 0.01])[2], 50e-9 / (2 * EPS0), 0.05);
+  const cil = { tipo: 'cilindro', c: [0, 0, 0], n: [0, 0, 1], R: 0.01, L: 20, sigma: 50e-9 };
+  verificar('Cilindro de 20 m: E = λ/(2πε₀r) a 3 cm', mag(E([cil], [0.03, 0, 0])), (50e-9 * 2 * Math.PI * 0.01) / (2 * Math.PI * EPS0 * 0.03), 0.01);
+  const esfV = { tipo: 'esfera', c: [0, 0, 0], R: 0.03, Q: 2e-9, volumen: true }, esfS = { ...esfV, volumen: false };
+  verificar('Esfera de volumen: E(r < R) = kQr/R³', mag(E([esfV], [0.01, 0.01, 0])), (K * 2e-9 * Math.hypot(0.01, 0.01)) / 0.03 ** 3, 1e-9);
+  verificar('Cascarón esférico: E = 0 dentro (1 + |E| ≈ 1)', 1 + mag(E([esfS], [0.01, 0.01, 0])), 1, 1e-12);
+  verificar('Esfera de volumen: V(0) = 3kQ/(2R)', potencialFuentes([esfV], 0, 0, 0), (3 * K * 2e-9) / (2 * 0.03), 1e-9);
+  // Gauss con distribuciones cortadas por la superficie
+  const fuentes = [D.disco, D.plano, D.cilindro, { tipo: 'esfera', c: [0.02, 0.02, 0.02], R: 0.025, Q: 1e-9, volumen: true }];
+  const cF = (x, y, z, o) => campoFuentes(fuentes, x, y, z, o);
+  // Al cruzar una lámina cargada, E·n salta en σ/ε₀: la cuadratura converge más lento que con líneas.
+  for (const sup of [{ tipo: 'esfera', c: [0.01, 0, 0.01], r: 0.035 }, { tipo: 'cubo', c: [0.0, 0.01, 0.0], lado: 0.06 }]) {
+    const t0 = performance.now();
+    const g = leyDeGaussAdaptativa(cF, fuentes, sup);
+    verificar(`Gauss (${sup.tipo}) cortando disco, plano, cilindro y esfera (${Math.round(performance.now() - t0)} ms)`, g.flujo, g.teorico, 0.5);
+  }
+  // sin láminas (esfera de volumen: E continuo) la precisión vuelve a ser < 0,01 %
+  const solo = [fuentes[3]];
+  const gv = leyDeGaussAdaptativa((x, y, z, o) => campoFuentes(solo, x, y, z, o), solo, { tipo: 'cubo', c: [0.0, 0.01, 0.0], lado: 0.06 });
+  verificar('Gauss (cubo) cortando una esfera de volumen', gv.flujo, gv.teorico, 0.01);
+  // fracción exacta de un cascarón dentro de una esfera (casquete) y de una esfera de volumen (lente)
+  const casq = cargaEncerrada([{ tipo: 'esfera', c: [0.02, 0, 0], R: 0.02, Q: 1e-9, volumen: false }], { tipo: 'esfera', c: [0, 0, 0], r: 0.02 });
+  verificar('Casquete: cascarón R = r, d = R → 1/4 dentro', casq, 0.25e-9, 1e-9);
+  // anillo frente a cubo: arcos exactos (comparados con un muestreo de un millón de puntos)
+  const ani = { tipo: 'anillo', c: [0.01, 0.005, 0.0], n: [0.3, 0.2, 1], R: 0.035, lambda: 1e-9 }, cubo = { tipo: 'cubo', c: [0, 0, 0], lado: 0.06 };
+  const muestras = discretizar(ani, 1000000);
+  const frac = muestras.filter((x) => Math.max(...x.p.map(Math.abs)) < 0.03).length / muestras.length;
+  verificar('Anillo dentro de un cubo: arcos exactos vs 10⁶ puntos', cargaEncerrada([ani], cubo) / cargaFuente(ani), frac, 1e-3);
+}
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodas las pruebas del laboratorio pasaron');
 process.exitCode = fallas ? 1 : 0;

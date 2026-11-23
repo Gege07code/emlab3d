@@ -7,7 +7,7 @@
 // Superficies (SI):  { tipo: 'esfera', c: [x,y,z], r }   { tipo: 'cubo', c: [x,y,z], lado }
 
 import { EPS0 } from './constantes.js';
-import { cargaFuente, basePerpendicular } from './cargas3d.js';
+import { cargaFuente, basePerpendicular, discretizar } from './cargas3d.js';
 
 // ───────────── Cuadratura de Gauss–Legendre ─────────────
 const cacheGL = new Map();
@@ -211,7 +211,12 @@ export function tocaSuperficie(sup, f, tol = 2e-4) {
       const a = (2 * Math.PI * i) / N, ca = f.R * Math.cos(a), sa = f.R * Math.sin(a);
       pts.push([0, 1, 2].map((k) => f.c[k] + ca * u[k] + sa * v[k]));
     }
-  } else return false;
+  } else {
+    // superficies y volúmenes: toca sin cruzar si queda toda de un lado pero algún punto está sobre la superficie
+    const d = discretizar(f, 20000).map((x) => distanciaConSigno(sup, x.p));
+    const hay = (cond) => d.some(cond);
+    return hay((x) => Math.abs(x) < tol) && !(hay((x) => x < -tol) && hay((x) => x > tol));
+  }
   const d = pts.map((p) => distanciaConSigno(sup, p));
   for (let i = 0; i < d.length; i++) {
     if (Math.abs(d[i]) >= tol) continue;
@@ -221,6 +226,13 @@ export function tocaSuperficie(sup, f, tol = 2e-4) {
     if (Math.sign(antes) === Math.sign(despues) || Math.abs(antes) < tol || Math.abs(despues) < tol) return true;
   }
   return false;
+}
+
+/** ¿Una distribución tiene puntos a ambos lados de la superficie (la atraviesa)? */
+export function cruzaSuperficie(sup, f) {
+  if (f.tipo === 'puntual') return false;
+  const d = discretizar(f, 4000).map((x) => distanciaConSigno(sup, x.p));
+  return d.some((x) => x < 0) && d.some((x) => x > 0);
 }
 
 // ───────────── Carga encerrada (geometría pura) ─────────────
@@ -283,13 +295,33 @@ function fraccionAnillo(sup, f) {
     if (c <= -1) return 0;
     return 1 - Math.acos(c) / Math.PI;   // arco donde cos(φ − φ₀) < c
   }
-  const N = 20000;
-  let n = 0;
-  for (let i = 0; i < N; i++) {
-    const a = (2 * Math.PI * (i + 0.5)) / N, ca = f.R * Math.cos(a), sa = f.R * Math.sin(a);
-    if (dentro(sup, [f.c[0] + ca * u[0] + sa * v[0], f.c[1] + ca * u[1] + sa * v[1], f.c[2] + ca * u[2] + sa * v[2]])) n++;
+  // cubo: en cada eje la condición |m_k + R(u_k cos φ + v_k sen φ)| < a es un conjunto de arcos;
+  // la fracción dentro es la longitud de la intersección de los tres conjuntos (exacta)
+  const DOS_PI = 2 * Math.PI, a = sup.lado / 2;
+  const normalizar = (p, q) => {
+    // intervalo (p, q) con q − p ≤ 2π → lista de intervalos dentro de [0, 2π)
+    const largo = q - p;
+    p = ((p % DOS_PI) + DOS_PI) % DOS_PI; q = p + largo;
+    return largo >= DOS_PI ? [[0, DOS_PI]] : (q <= DOS_PI ? [[p, q]] : [[p, DOS_PI], [0, q - DOS_PI]]);
+  };
+  let conjunto = [[0, DOS_PI]];
+  for (let k = 0; k < 3; k++) {
+    const A = f.R * Math.hypot(u[k], v[k]), f0 = Math.atan2(v[k], u[k]);
+    let arcos;
+    if (A < 1e-15) arcos = Math.abs(m[k]) < a ? [[0, DOS_PI]] : [];
+    else {
+      const lo = (-a - m[k]) / A, hi = (a - m[k]) / A;
+      if (lo >= 1 || hi <= -1) arcos = [];
+      else {
+        const ahi = Math.acos(Math.min(1, hi)), alo = Math.acos(Math.max(-1, lo));   // ahi ≤ alo
+        arcos = [...normalizar(f0 + ahi, f0 + alo), ...normalizar(f0 - alo, f0 - ahi)];
+      }
+    }
+    const nuevo = [];
+    for (const [p1, q1] of conjunto) for (const [p2, q2] of arcos) { const p = Math.max(p1, p2), q = Math.min(q1, q2); if (q > p) nuevo.push([p, q]); }
+    conjunto = nuevo;
   }
-  return n / N;
+  return conjunto.reduce((t, [p, q]) => t + (q - p), 0) / DOS_PI;
 }
 
 /** Carga encerrada por la superficie [C], calculada solo con geometría. */
@@ -299,8 +331,77 @@ export function cargaEncerrada(fuentes, sup) {
     if (f.tipo === 'puntual') { if (dentro(sup, f.p)) q += f.q; }
     else if (f.tipo === 'segmento') q += cargaFuente(f) * fraccionSegmento(sup, f.a, f.b);
     else if (f.tipo === 'anillo') q += cargaFuente(f) * fraccionAnillo(sup, f);
+    else q += cargaFuente(f) * fraccionDistribucion(sup, f);
   }
   return q;
+}
+
+/**
+ * Fracción de una distribución de superficie o de volumen que queda dentro (solo geometría):
+ *  · disco y cilindro: suma de anillos (fracción de arco exacta en la esfera; muestreada en el cubo);
+ *  · plano: suma de segmentos (fracción exacta por recorte);
+ *  · esfera: casquete y lente esféricos exactos dentro de una esfera; muestreo de 200 000 puntos en un cubo.
+ */
+function fraccionDistribucion(sup, f) {
+  const esf = sup.tipo === 'esfera';
+  if (f.tipo === 'disco' || f.tipo === 'cilindro') {
+    const N = 2000;   // fracción exacta de cada anillo (esfera y cubo): regla del punto medio
+    const { n: e } = basePerpendicular(f.n);
+    let num = 0, den = 0;
+    for (let i = 0; i < N; i++) {
+      const t = (i + 0.5) / N;
+      const anillo = f.tipo === 'disco'
+        ? { c: f.c, n: f.n, R: f.R * t, peso: t }                        // dq ∝ r dr
+        : { c: [0, 1, 2].map((k) => f.c[k] + (t - 0.5) * f.L * e[k]), n: f.n, R: f.R, peso: 1 };
+      num += anillo.peso * fraccionAnillo(sup, anillo); den += anillo.peso;
+    }
+    return num / den;
+  }
+  if (f.tipo === 'plano') {
+    const { u, v } = basePerpendicular(f.n);
+    const N = 2000;
+    let num = 0;
+    for (let i = 0; i < N; i++) {
+      const s = ((i + 0.5) / N - 0.5) * f.b;
+      const base = [0, 1, 2].map((k) => f.c[k] + s * v[k]);
+      num += fraccionSegmento(sup, base.map((b0, k) => b0 - (f.a / 2) * u[k]), base.map((b0, k) => b0 + (f.a / 2) * u[k]));
+    }
+    return num / N;
+  }
+  if (f.tipo === 'esfera') {
+    if (esf) {
+      const d = Math.hypot(f.c[0] - sup.c[0], f.c[1] - sup.c[1], f.c[2] - sup.c[2]), R = f.R, r = sup.r;
+      if (d >= R + r) return 0;
+      if (d + R <= r) return 1;                       // la esfera cargada entera dentro
+      if (!f.volumen) {
+        if (d + r <= R) return 0;                     // la gaussiana dentro del cascarón, sin tocarlo
+        const c0 = (R * R + d * d - r * r) / (2 * R * d);
+        return (1 - c0) / 2;                          // casquete: área relativa
+      }
+      if (d + r <= R) return (r / R) ** 3;            // la gaussiana entera dentro del volumen
+      // lente: volumen común de dos esferas
+      const V = (Math.PI * (R + r - d) ** 2 * (d * d + 2 * d * r - 3 * r * r + 2 * d * R + 6 * r * R - 3 * R * R)) / (12 * d);
+      return V / ((4 / 3) * Math.PI * R ** 3);
+    }
+    // esfera frente a cubo. En un cascarón el área es uniforme en z (Arquímedes): la fracción es el
+    // promedio, sobre la altura, de la fracción de cada circunferencia horizontal (arcos exactos).
+    // Una esfera de volumen es un promedio de cascarones de igual volumen.
+    const cascaron = (R) => {
+      const N = 600;
+      let t = 0;
+      for (let i = 0; i < N; i++) {
+        const z = -R + (2 * R * (i + 0.5)) / N;
+        t += fraccionAnillo(sup, { c: [f.c[0], f.c[1], f.c[2] + z], n: [0, 0, 1], R: Math.sqrt(Math.max(0, R * R - z * z)) });
+      }
+      return t / N;
+    };
+    if (!f.volumen) return cascaron(f.R);
+    const M = 300;
+    let t = 0;
+    for (let i = 0; i < M; i++) t += cascaron(f.R * Math.cbrt((i + 0.5) / M));
+    return t / M;
+  }
+  return 0;
 }
 
 /**
@@ -308,12 +409,16 @@ export function cargaEncerrada(fuentes, sup) {
  * Devuelve { flujo, qenc, teorico, evals, tocan } donde `tocan` son los índices de las fuentes
  * que tocan la superficie sin atravesarla (ahí no se puede comprobar la ley).
  */
-export function leyDeGaussAdaptativa(campo, fuentes, sup, { tolRel = 1e-6, maxEvals = 300000 } = {}) {
+export function leyDeGaussAdaptativa(campo, fuentes, sup, { tolRel = 1e-6, maxEvals } = {}) {
   const escala = fuentes.reduce((s, f) => s + Math.abs(cargaFuente(f)), 0) / EPS0 || 1;
+  // Al atravesar una lámina cargada E·n salta en σ/ε₀ a lo largo de una curva: la cuadratura converge
+  // lento y cada evaluación es más cara. Se limita el costo (≈ 1 s) y se informa una tolerancia mayor.
+  const cruzaLamina = fuentes.some((f) => (['disco', 'plano', 'cilindro'].includes(f.tipo) || (f.tipo === 'esfera' && !f.volumen)) && cruzaSuperficie(sup, f));
+  maxEvals ??= cruzaLamina ? 60000 : 300000;
   const { flujo, evals, agotado } = flujoAdaptativo(campo, sup, { escala, tolRel, maxEvals });
   const qenc = cargaEncerrada(fuentes, sup);
   const tocan = fuentes.map((f, i) => (tocaSuperficie(sup, f) ? i : -1)).filter((i) => i >= 0);
-  return { flujo, qenc, teorico: qenc / EPS0, evals, agotado, tocan };
+  return { flujo, qenc, teorico: qenc / EPS0, evals, agotado, tocan, cruzaLamina };
 }
 
 /** Comparación completa de la ley de Gauss: { flujo, qenc, teorico = qenc/ε₀ }. */
