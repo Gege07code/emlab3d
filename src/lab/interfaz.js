@@ -135,9 +135,10 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       <span class="lab-sep"></span>
       ${B('deshacer', '↶', 'Deshacer (Ctrl+Z)')}${B('rehacer', '↷', 'Rehacer (Ctrl+Y)')}
       <span class="lab-sep"></span>
+      <button class="lab-b" data-a="comandos" title="Mostrar u ocultar la barra de comandos">Comandos</button>
       ${MENU('Archivo', [['compartir', 'Compartir', 'copia un enlace con este experimento'], ['guardar', 'Guardar', 'descarga un archivo .json'], ['abrir', 'Abrir', 'carga un archivo .json']])}
     </div>
-    <form class="lab-cmd" autocomplete="off">
+    <form class="lab-cmd" autocomplete="off" hidden>
       <label for="lab-entrada">Entrada</label>
       <input id="lab-entrada" spellcheck="false" placeholder="Carga(2 nC; (3; 0; 0) cm)   ·   q1.q = -1 nC   ·   Gauss(esfera; q1; 2 cm)" aria-autocomplete="list">
       <button type="button" class="lab-b" data-a="ayuda" title="Comandos disponibles">?</button>
@@ -182,6 +183,12 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     cerrarMenus();
     const a = b.dataset.a;
     if (a === 'ayuda') { ayuda.hidden = !ayuda.hidden; return; }
+    if (a === 'comandos') {
+      const f = caja.querySelector('.lab-cmd');
+      f.hidden = !f.hidden; b.classList.toggle('activo', !f.hidden);
+      if (f.hidden) { ayuda.hidden = true; sug.hidden = true; } else entrada.focus();
+      return;
+    }
     if (acciones[a]) { acciones[a](); return; }
     if (extras[a]) { extras[a](); return; }
     // inserción: el objeto nuevo aparece cerca del centro, desplazado para no tapar a otro

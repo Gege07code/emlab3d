@@ -365,6 +365,9 @@ export class App {
   pasoGuia(delta) {
     const g = this.guia;
     if (!g) return;
+    // un paso con tarea no deja avanzar hasta que la escena comprueba que se hizo
+    const actual = g.pasos[g.i];
+    if (delta > 0 && actual?.comprobar && !g.hecho) { this.aviso(`Primero: ${actual.tarea ?? 'haz lo que pide este paso'}`); return; }
     const i = Math.max(0, Math.min(g.pasos.length - 1, g.i + delta));
     if (i === g.i) return;
     g.i = i;
@@ -379,6 +382,32 @@ export class App {
     el.querySelector('.g-prev').disabled = i === 0;
     el.querySelector('.g-sig').textContent = i === g.pasos.length - 1 ? 'Terminar' : 'Siguiente';
     el.querySelector('.g-barra i').style.width = `${((i + 1) / g.pasos.length) * 100}%`;
+    g.hecho = !p.comprobar;
+    this.mostrarTarea();
+  }
+
+  /** Muestra la tarea del paso actual: pendiente (☐) o hecha (✓); con la tarea pendiente no se avanza. */
+  mostrarTarea() {
+    const g = this.guia, el = this.hudEl.querySelector('.hud-guia');
+    const p = g?.pasos[g.i], t = el.querySelector('.g-tarea');
+    t.hidden = !p?.comprobar;
+    if (!p?.comprobar) { el.querySelector('.g-sig').disabled = false; return; }
+    t.classList.toggle('hecha', g.hecho);
+    t.innerHTML = textoConFormulas(`${g.hecho ? '✓ ' : '☐ '}${g.hecho ? (p.logrado ?? 'Hecho.') : (p.tarea ?? '')}`);
+    el.querySelector('.g-sig').disabled = !g.hecho;
+  }
+
+  /** Revisa (pocas veces por segundo) si ya se cumplió la tarea del paso actual. */
+  revisarTarea(dt) {
+    const g = this.guia;
+    const p = g?.pasos[g.i];
+    if (!p?.comprobar || g.hecho) return;
+    g.tRevisar = (g.tRevisar ?? 0) + dt;
+    if (g.tRevisar < 0.25) return;
+    g.tRevisar = 0;
+    let ok = false;
+    try { ok = !!p.comprobar(); } catch (e) { console.error(e); }
+    if (ok) { g.hecho = true; this.mostrarTarea(); }
   }
 
   cerrarGuia() {
@@ -468,6 +497,7 @@ export class App {
         <div class="g-cab"><span class="g-num"></span><button class="g-cerrar" title="Cerrar el ejercicio guiado (Esc)" aria-label="Cerrar">×</button></div>
         <div class="g-tit"></div>
         <div class="g-txt"></div>
+        <div class="g-tarea" hidden></div>
         <div class="g-nav"><button class="boton g-prev">Anterior</button><button class="boton prim g-sig">Siguiente</button></div>
       </div>`;
     h.querySelector('.hud-salir').addEventListener('click', () => this.alternarPresentacion(false));
@@ -651,6 +681,7 @@ export class App {
 
   cuadro() {
     const dt = Math.min(this.reloj.getDelta(), 1 / 20);
+    if (this.guia) this.revisarTarea(dt || 1 / 60);
     this.fps = this.fps * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
     if (this.instancia?.actualizar) {
       try { this.instancia.actualizar(this.pausado ? 0 : dt, this.pausado); } catch (e) { console.error(e); this.instancia.actualizar = null; }

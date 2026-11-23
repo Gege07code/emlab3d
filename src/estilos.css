@@ -588,3 +588,12 @@ body.en-portada .arbol, body.en-portada .herramientas { display: none; }
   .p-pie { position: static; margin: 18px 16px; }
   .p-nombre { min-width: 0; }
 }
+.g-tarea { margin: 8px 0 2px; padding: 6px 9px; font-size: 13px; border-left: 3px solid var(--s, #d97706); background: var(--sup-2); color: var(--tinta); }
+.g-tarea.hecha { border-left-color: var(--ok); background: var(--ok-suave); }
+.g-nav .boton:disabled { opacity: .45; cursor: not-allowed; }
+.lab-pista { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: min(640px, calc(100% - 520px)); padding: 6px 12px; font-size: 12.5px; color: var(--tinta); background: color-mix(in srgb, var(--sup) 94%, transparent); border: 1px solid var(--borde-2); border-radius: var(--r); pointer-events: none; text-align: center; }
+.lab-pista[hidden], .lab-cmd[hidden] { display: none; }
+.lab-b.activo { background: var(--acento-suave); border-color: var(--acento); }
+body.presentacion .lab-pista { display: none; }
+@media (max-width: 1180px) { .lab-pista { max-width: calc(100% - 300px); } }
+@media (max-width: 820px) { .lab-pista { left: 8px; right: 8px; transform: none; max-width: none; bottom: auto; top: 96px; } }

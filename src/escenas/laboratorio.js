@@ -75,14 +75,21 @@ export default {
     let gaussRes = new Map();         // id → { flujo, qenc, teorico } (llega del Worker)
 
     // ── Panel ──
+    const sAprende = panel.seccion('Aprende con el laboratorio');
+    sAprende.nota('Actividades cortas: el recuadro te dice qué hacer y no avanza hasta que lo hagas.');
+    sAprende.botones([
+      { texto: 'Descubre la ley de Gauss', alHacerClic: () => empezarActividad('gauss') },
+      { texto: 'Ley de Ampère con dos hilos', alHacerClic: () => empezarActividad('ampere') },
+      { texto: 'Inducción: el imán y la espira', alHacerClic: () => empezarActividad('faraday') },
+    ]);
     const sObj = panel.seccion('Objetos');
     const lista = crearListaObjetos(sObj.html(''), doc, { alSeleccionar: (id) => seleccionar(id) });
-    sObj.nota('Arrastra los objetos en el visor (con <kbd>Mayús</kbd>, en vertical). <kbd>Supr</kbd> borra el seleccionado; <kbd>Ctrl+Z</kbd> y <kbd>Ctrl+Y</kbd> deshacen y rehacen.');
+    sObj.nota('Clic en un objeto para ver y cambiar sus datos. <kbd>Supr</kbd> lo borra; <kbd>Ctrl+Z</kbd> deshace.');
     const sProp = panel.seccion('Propiedades');
     const editor = crearEditor(sProp.html(''), doc);
     const sMed = panel.seccion('Mediciones');
     const med = sMed.html('');
-    const sDin = panel.seccion('Dinámica');
+    const sDin = panel.seccion('Dinámica', { abierta: false });
     sDin.botones([
       { texto: '▶ Lanzar partículas', tipo: 'prim', alHacerClic: () => lanzar() },
       { texto: '■ Detener', alHacerClic: () => detenerParticulas() },
@@ -95,7 +102,7 @@ export default {
     const sEj = panel.seccion('Ejemplos para empezar');
     sEj.botones(Object.entries(EJEMPLOS).map(([k, e]) => ({ texto: e.texto, alHacerClic: () => abrirEjemplo(k) })));
     const notaEj = sEj.nota('');
-    const sVis = panel.seccion('Vista');
+    const sVis = panel.seccion('Vista', { abierta: false });
     sVis.interruptor({ etiqueta: 'Líneas de campo E', valor: conf.lineas, alCambiar: (v) => { conf.lineas = v; lineas.visible = v; if (v) pedirLineas(); } });
     sVis.deslizador({ etiqueta: 'Líneas por nC (regla de Faraday)', min: 2, max: 14, paso: 1, valor: conf.densidad, alCambiar: (v) => { conf.densidad = v; pedirLineas(); } });
     sVis.interruptor({ etiqueta: 'Líneas de campo B', valor: conf.lineasB, alCambiar: (v) => { conf.lineasB = v; lineasB.visible = v; if (v) pedirLineasB(); } });
@@ -177,6 +184,7 @@ export default {
       lista.seleccionar(seleccion);
       editor.mostrar(seleccion);
       actualizarMediciones();
+      if (typeof mostrarPista === 'function') mostrarPista();
       if (escalasCorte?.size) mostrarBarra();
     }
     ctx.interaccion.alClicVacio = () => seleccionar(null);
@@ -528,6 +536,7 @@ export default {
     doc.alCambiar(() => {
       if (seleccion && !doc.obtener(seleccion)) seleccion = null;
       if (din.particulas) detenerParticulas();
+      if (typeof mostrarPista === 'function') setTimeout(mostrarPista, 0);
       barras?.limpiarError();
       sincronizar();
       lista.seleccionar(seleccion);
@@ -574,6 +583,7 @@ export default {
       }
     }
     editor.mostrar(null);
+    setTimeout(() => mostrarPista(), 0);
 
     // ── Bobina dibujada a mano: se traza con el ratón (o el dedo) sobre el plano z = 0 ──
     const dibujo = { activo: false, puntos: [], linea: null };
@@ -731,15 +741,170 @@ export default {
         camara: vistaTut, alEntrar: () => ctx.panel.mostrarHoja('parametros'),
       },
     ];
-    try {
-      if (!localStorage.getItem('emlab3d.tutorial.lab')) {
-        localStorage.setItem('emlab3d.tutorial.lab', '1');
-        setTimeout(() => { if (app.definicion?.id === 'lab' && !app.guia) app.iniciarGuia(); }, 1200);
-      }
-    } catch { /* sin almacenamiento: no se abre solo */ }
 
-    return {
+    // ── Indicación de una línea en el visor, según lo que esté seleccionado ──
+    const pista = document.createElement('div');
+    pista.className = 'lab-pista';
+    app.hudEl.appendChild(pista);
+    const PISTAS = {
+      carga: 'Arrástrala (con Mayús, en vertical) y mira cómo cambian las líneas de campo. Su carga se cambia a la derecha, en Propiedades.',
+      segmento: 'Arrastra la línea de carga; λ y sus extremos se cambian en Propiedades.',
+      anillo: 'Arrastra el anillo; λ, R y su orientación se cambian en Propiedades.',
+      disco: 'Arrastra el disco; σ, R y su orientación se cambian en Propiedades.',
+      plano: 'Arrastra el plano; σ y su tamaño se cambian en Propiedades.',
+      esfera: 'Arrástrala por la manija de arriba; Q y si está en la superficie o en el volumen, en Propiedades.',
+      cilindro: 'Arrástralo por la manija de arriba; σ, R y L se cambian en Propiedades.',
+      sonda: 'Arrastra la sonda: abajo, en la barra de estado, ves E, B y V en ese punto.',
+      voltimetro: 'Arrastra cada punta: V_AB es el mismo por cualquier camino (el campo es conservativo).',
+      gaussiana: 'Arrastra la superficie por su manija azul y mira el flujo en Mediciones: solo cuenta la carga de adentro.',
+      corte: 'Arrastra el plano por su manija; en Propiedades eliges V, |E| o |B| y la orientación.',
+      hilo: 'Cambia la corriente en Propiedades: las brújulas y las líneas de B responden.',
+      espira: 'Cambia la corriente o ponla en alterna (Propiedades). Las líneas de B pasan por adentro.',
+      solenoide: 'Adentro el campo es casi uniforme: B ≈ μ₀nI. Pon una sonda en el centro para medirlo.',
+      bobina: 'Bobina dibujada a mano: arrástrala o cambia su corriente en Propiedades.',
+      iman: 'Arrástralo cerca de las brújulas o a través de una espira de Faraday (pestaña Gráficas).',
+      brujula: 'Las agujas apuntan como B (rojo = norte). Arrastra la rejilla por su base.',
+      ampere: 'Arrastra el lazo por su manija verde y compara ∮B·dl con μ₀·I_enc en Mediciones.',
+      faraday: 'Mueve la espira o el imán y mira ε = −dΦ/dt en la pestaña Gráficas.',
+      particula: 'Pulsa «▶ Lanzar partículas» en el panel Dinámica para soltarla.',
+    };
+    function mostrarPista() {
+      const o = seleccion && doc.obtener(seleccion);
+      let t;
+      if (app.guia) t = '';
+      else if (o) t = `${o.id}: ${PISTAS[o.tipo] ?? ''}`;
+      else if (doc.objetos.some((x) => x.tipo === 'carga' && x.props.q > 0)) t = 'Arrastra la carga roja y mira cómo cambia el campo. Clic en cualquier objeto para ver sus datos.';
+      else if (doc.objetos.length) t = 'Arrastra los objetos con el ratón. Clic en cualquiera para ver sus datos a la derecha.';
+      else t = 'El experimento está vacío: inserta algo con la barra de arriba o abre un ejemplo (panel derecho).';
+      pista.textContent = t;
+      pista.hidden = !t;
+    }
+
+    // ── Actividades guiadas: cada paso pide algo y comprueba que se hizo ──
+    let actividad = null;
+    const obj = (id) => doc.obtener(id);
+    const adentroDe = (idSup, idCarga) => {
+      const g = obj(idSup), q = obj(idCarga);
+      return !!(g && q) && dentro(TIPOS.gaussiana.superficie(g), q.props.p);
+    };
+    const lazo = (id) => medidas.lazos.get(id);
+    let femMax = 0, tPaso = 0;
+    const ACTIVIDADES = {
+      gauss: [
+        {
+          titulo: 'Descubre la ley de Gauss',
+          texto: 'La esfera G1 es una superficie gaussiana: encierra a la carga q1 (+3 nC). En el panel derecho, Mediciones da el flujo $\\Phi=\\oint\\vec E\\cdot d\\vec A$ ≈ 339 V·m.',
+          tarea: 'Arrastra la carga azul q2 (−3 nC) adentro de la esfera G1.',
+          logrado: 'q2 quedó adentro: el flujo bajó a casi cero, porque $Q_{enc}=3-3=0$ nC.',
+          comprobar: () => adentroDe('G1', 'q2') && adentroDe('G1', 'q1'),
+          camara: [[10, -26, 18], [-1, 0, 0]], alEntrar: () => { abrirEjemplo('dipolo'); },
+        },
+        {
+          titulo: 'Descubre la ley de Gauss',
+          texto: 'El flujo es ~0 aunque E no es cero sobre la esfera: el flujo que sale (rojo) es igual al que entra (azul).',
+          tarea: 'Selecciona G1 y, en Propiedades, pon su radio en 6 cm o más.',
+          logrado: 'El flujo sigue en ~0: no depende del tamaño de la superficie.',
+          comprobar: () => (obj('G1')?.props.tam ?? 0) >= 0.058,
+        },
+        {
+          titulo: 'Descubre la ley de Gauss',
+          texto: 'Ahora deja adentro solo a q2.',
+          tarea: 'Arrastra la carga roja q1 fuera de la esfera.',
+          logrado: 'Φ ≈ −339 V·m $=-3\\,\\mathrm{nC}/\\varepsilon_0$: solo cuenta q2. La carga de afuera no cambia el flujo neto.',
+          comprobar: () => adentroDe('G1', 'q2') && !adentroDe('G1', 'q1'),
+        },
+        {
+          titulo: 'Ley de Gauss: conclusión',
+          texto: '$$\\oint_S\\vec E\\cdot d\\vec A=\\frac{Q_{enc}}{\\varepsilon_0}$$ El flujo depende solo de la carga encerrada: no de la forma ni del tamaño de la superficie, ni de las cargas de afuera. En la pestaña Cuaderno está la comprobación numérica (flujo integrado frente a carga encerrada).',
+          alEntrar: () => ctx.panel.mostrarHoja('cuaderno'),
+        },
+      ],
+      ampere: [
+        {
+          titulo: 'Ley de Ampère con dos hilos',
+          texto: 'H1 lleva 6 A hacia arriba y H2, 3 A hacia abajo. El lazo verde Am1 rodea solo a H1: en Mediciones, $\\oint\\vec B\\cdot d\\vec l=\\mu_0(6\\,\\mathrm A)$.',
+          tarea: 'Haz que Am1 rodee a los dos hilos: selecciónalo y pon su radio en 8 cm, y arrástralo por la manija verde hasta el centro.',
+          logrado: '$I_{enc}=6-3=3$ A: H2 va en sentido contrario y resta.',
+          comprobar: () => Math.abs((lazo('Am1')?.Ienc ?? 99) - 3) < 1e-6,
+          camara: [[10, -32, 24], [0, 0, 0]], alEntrar: () => abrirEjemplo('hilos'),
+        },
+        {
+          titulo: 'Ley de Ampère con dos hilos',
+          texto: 'Ahora prueba un lazo que no encierre corriente.',
+          tarea: 'Arrastra Am1 a un lugar donde no rodee a ningún hilo.',
+          logrado: '$\\oint\\vec B\\cdot d\\vec l\\approx 0$, aunque B no es cero sobre el lazo: lo que suma en un lado se resta en el otro.',
+          comprobar: () => { const l = lazo('Am1'); return !!l && l.cruces === 0; },
+        },
+        {
+          titulo: 'Ley de Ampère con dos hilos',
+          texto: 'Por último, el hilo con corriente hacia abajo.',
+          tarea: 'Pon Am1 alrededor de H2 solamente.',
+          logrado: 'Da $-\\mu_0(3\\,\\mathrm A)$: el signo sale del sentido de la corriente respecto de la normal del lazo (mano derecha).',
+          comprobar: () => Math.abs((lazo('Am1')?.Ienc ?? 99) + 3) < 1e-6,
+        },
+        {
+          titulo: 'Ley de Ampère: conclusión',
+          texto: '$$\\oint_C\\vec B\\cdot d\\vec l=\\mu_0 I_{enc}$$ La circulación solo depende de la corriente que atraviesa el lazo, con su signo. En la pestaña Cuaderno, la circulación integrada se compara con $I_{enc}$ contada por geometría.',
+          alEntrar: () => ctx.panel.mostrarHoja('cuaderno'),
+        },
+      ],
+      faraday: [
+        {
+          titulo: 'Inducción: el imán y la espira',
+          texto: 'El imán Im1 está quieto sobre una espira de 100 vueltas (F1): el flujo no cambia y $\\varepsilon=0$.',
+          tarea: 'Mueve el imán: arrástralo de un lado a otro por encima de la espira (o con Mayús, hacia abajo, a través de ella).',
+          logrado: 'Al moverlo, el flujo cambió y apareció una FEM. Mírala en la pestaña Gráficas.',
+          comprobar: () => femMax > 5e-4,
+          camara: [[12, -22, 14], [0, 0, 2]],
+          alEntrar: () => {
+            doc.reemplazar(Documento.validar({ formato: 'emlab3d-lab', objetos: [
+              { id: 'Im1', tipo: 'iman', visible: true, props: { Br: 1.2, R: 0.008, L: 0.04, c: [0, 0, 0.08], n: [0, 0, -1], movimiento: 'quieto', amplitud: 0.08, frec: 0.4 } },
+              { id: 'F1', tipo: 'faraday', visible: true, props: { N: 100, R: 0.025, Rres: 2, girar: 'no', frec: 0.5, c: [0, 0, 0], n: [0, 0, 1] } },
+            ] }), 'Actividad: inducción');
+            femMax = 0;
+          },
+        },
+        {
+          titulo: 'Inducción: el imán y la espira',
+          texto: 'Ahora que se mueva solo.',
+          tarea: 'Selecciona Im1 y, en Propiedades, cambia «Movimiento» a «Oscila a lo largo de su eje».',
+          logrado: 'En Gráficas: cada vez que el imán pasa, ε da dos pulsos de signo opuesto (cuando entra y cuando sale).',
+          comprobar: () => obj('Im1')?.props.movimiento === 'oscila',
+          alEntrar: () => ctx.panel.mostrarHoja('parametros'),
+        },
+        {
+          titulo: 'Inducción: el imán y la espira',
+          texto: 'Mira las flechas amarillas de la espira: la corriente inducida cambia de sentido entre la entrada y la salida del imán. Su campo siempre se opone al cambio del flujo: es la <b>ley de Lenz</b>.',
+          tarea: 'Mira la pestaña Gráficas unos segundos.',
+          logrado: 'Listo.',
+          comprobar: () => tPaso > 4,
+          alEntrar: () => { tPaso = 0; ctx.panel.mostrarHoja('graficas'); },
+        },
+        {
+          titulo: 'Ley de Faraday: conclusión',
+          texto: '$$\\varepsilon=-N\\frac{d\\Phi}{dt}$$ La FEM no depende de cuánto flujo hay, sino de qué tan rápido cambia: con el imán quieto, ε = 0 aunque el flujo sea grande. Si aumentas la frecuencia del movimiento, los pulsos crecen.',
+        },
+      ],
+    };
+    function empezarActividad(nombre) {
+      actividad = nombre;
+      app.cerrarGuia();
+      instancia.pasos = ACTIVIDADES[nombre];
+      actividad = nombre;
+      app.iniciarGuia();
+      mostrarPista();
+    }
+    // seguimiento para las comprobaciones de la actividad de inducción
+    const seguirActividad = (dt) => {
+      if (actividad !== 'faraday') return;
+      tPaso += dt;
+      const f = din.faraday.get('F1');
+      if (f) femMax = Math.max(femMax, Math.abs(f.fem));
+    };
+
+    const instancia = {
       pasos: tutorial,
+      alCerrarGuia: () => { const habia = actividad; instancia.pasos = tutorial; actividad = null; mostrarPista(); if (habia) ctx.panel.mostrarHoja('parametros'); },
       documento: doc,
       dinamica: din,
       vistas,            // para depurar y para las pruebas automáticas
@@ -747,6 +912,7 @@ export default {
         const h = dt || 1 / 60;
         for (const v of vistas.values()) v.animar?.(h);     // brújulas: giro amortiguado
         cuadroDinamico(dt);
+        seguirActividad(dt || 1 / 60);
       },
       destruir() {
         lienzo.removeEventListener('pointerdown', alBajar, true);
@@ -757,9 +923,11 @@ export default {
         clearTimeout(tGuardar);
         calc.destruir();
         barras.destruir();
+        pista.remove();
         for (const id of [...vistas.keys()]) quitarVista(id);
         hud.sonda('');
       },
     };
+    return instancia;
   },
 };
