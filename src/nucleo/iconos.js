@@ -2,6 +2,7 @@
 const s = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 export const ICONOS = {
+  lab: s('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9.5V3"/><path d="M7.5 14.5h9"/><circle cx="10" cy="17.5" r=".9" fill="currentColor"/><circle cx="14" cy="16.8" r=".9" fill="currentColor"/>'),
   inicio: s('<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'),
   electrostatica: s('<circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="12" r="2.4"/><path d="M7.4 12h9.2M7 10c3-4 7-4 10 0M7 14c3 4 7 4 10 0M6.5 8.5C9 3 15 3 17.5 8.5"/>'),
   gauss: s('<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="8" stroke-dasharray="2.5 2.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2 2M17.4 17.4l2 2M4.6 19.4l2-2M17.4 6.6l2-2"/>'),

@@ -11,6 +11,9 @@ import { formula } from './nucleo/ui.js';
 
 const $ = (s) => document.querySelector(s);
 const escenasVisibles = ESCENAS.filter((e) => e.id !== 'inicio');
+// el laboratorio libre es la sección principal; las demás escenas son «experimentos temáticos»
+const laboratorio = ESCENAS.find((e) => e.id === 'lab');
+const experimentos = escenasVisibles.filter((e) => e.id !== 'lab');
 const ejercicios = EJERCICIOS.filter((e) => ESCENAS.some((s) => s.id === e.escena));
 const rutaEj = (e) => `ej-${e.id.toLowerCase()}`;
 /** «Práctica 1 · Ej. 3: esfera con …» → «esfera con …» */
@@ -47,8 +50,8 @@ function construirMenus() {
     ? `<a class="m-item" role="menuitem" href="${href}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</a>`
     : `<button class="m-item${marcado ? ' marcado' : ''}" role="menuitem" data-accion="${accion}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</button>`;
   const sep = '<div class="m-sep"></div>';
-  const escenas = GRUPOS.map((g) => {
-    const items = escenasVisibles.filter((e) => e.grupo === g.id);
+  const escenas = `<div class="m-tit">Laboratorio libre</div>${item('Electrostática (cargas, distribuciones y Gauss)', { href: '#lab' })}` + GRUPOS.map((g) => {
+    const items = experimentos.filter((e) => e.grupo === g.id);
     return items.length ? `<div class="m-tit">${g.titulo}</div>${items.map((e) => item(e.corto, { href: `#${e.id}` })).join('')}` : '';
   }).join('');
   const menus = [
@@ -139,15 +142,17 @@ function ejecutar(accion) {
 
 // ── Árbol de escenas ─────────────────────────────────────
 function construirArbol() {
-  let h = `<div class="a-tit">Modelo</div><a class="a-item" href="#inicio" data-id="inicio" style="padding-left:12px">${ICONOS.inicio}Página de inicio</a>`;
+  let h = `<a class="a-item" href="#inicio" data-id="inicio" style="padding-left:12px">${ICONOS.inicio}Página de inicio</a>`;
+  h += `<div class="a-tit">1 · Laboratorio libre</div><a class="a-item a-lab" href="#lab" data-id="lab" title="${laboratorio.titulo}">${ICONOS.lab}Electrostática</a>`;
+  h += `<div class="a-sep"></div><div class="a-tit">2 · Experimentos temáticos</div>`;
   for (const g of GRUPOS) {
-    const items = escenasVisibles.filter((e) => e.grupo === g.id);
+    const items = experimentos.filter((e) => e.grupo === g.id);
     if (!items.length) continue;
     h += `<details class="a-grupo" open><summary>${g.titulo}</summary>`;
     h += items.map((e) => `<a class="a-item" href="#${e.id}" data-id="${e.id}" title="${e.titulo}">${ICONOS[e.icono ?? e.id] ?? ''}${e.corto}</a>`).join('');
     h += '</details>';
   }
-  h += `<div class="a-sep"></div><div class="a-tit">Ejercicios del semestre</div>`;
+  h += `<div class="a-sep"></div><div class="a-tit">3 · Ejercicios de la materia</div>`;
   h += ejercicios.map((e) => `<a class="a-item a-ej" href="#${rutaEj(e)}" data-id="${rutaEj(e)}" title="${e.titulo}"><code>${e.id}</code><span>${tituloCortoEj(e)}</span></a>`).join('');
   $('.arbol').innerHTML = h;
   $('.btn-arbol').innerHTML = HERR.menu;
@@ -165,7 +170,7 @@ function construirInicio() {
     '\\nabla\\times\\vec E=-\\dfrac{\\partial\\vec B}{\\partial t}',
     '\\nabla\\times\\vec H=\\vec J+\\dfrac{\\partial\\vec D}{\\partial t}',
   ];
-  const filasEscenas = escenasVisibles.map((e) => {
+  const filasEscenas = experimentos.map((e) => {
     const ej = ejercicios.filter((x) => x.escena === e.id).map((x) => `<a href="#${rutaEj(x)}"><code>${x.id}</code></a>`).join(' ');
     return `<tr><td class="t-ico">${ICONOS[e.icono ?? e.id] ?? ''}</td><td><a href="#${e.id}">${e.corto}</a><br><span>${e.subtitulo}</span></td><td class="t-tema">${e.tema}</td><td>${ej || '—'}</td></tr>`;
   }).join('');
@@ -179,13 +184,16 @@ function construirInicio() {
         <div class="i-cab">
           <p class="i-sobre">Proyecto final · ELT 220 Electromagnetismo · USFX · Gestión 2/2026</p>
           <h1>EMLab 3D · Laboratorio virtual de electromagnetismo</h1>
-          <p>Simulaciones tridimensionales de los temas del curso. Cada escena calcula los campos en unidades SI, muestra el cálculo con el formato del cuaderno y lo compara con una verificación numérica independiente. Los ejercicios de las prácticas y del parcial se cargan con sus datos.</p>
-          <div class="i-acciones"><a class="boton prim" href="#${escenasVisibles[0].id}">Abrir la primera escena</a><a class="boton" href="#${rutaEj(ejercicios[0])}">Ir a los ejercicios</a></div>
+          <p>Laboratorio tridimensional de electromagnetismo en tres partes: un <b>laboratorio libre</b> donde armas tu propio experimento, <b>experimentos temáticos</b> de cada tema del curso y los <b>ejercicios de la materia</b> resueltos paso a paso. Todo se calcula en unidades SI y cada resultado se compara con una verificación numérica independiente.</p>
+          <div class="i-acciones"><a class="boton prim" href="#lab">Abrir el laboratorio libre</a><a class="boton" href="#${experimentos[0].id}">Experimentos temáticos</a><a class="boton" href="#${rutaEj(ejercicios[0])}">Ejercicios de la materia</a></div>
         </div>
-        <div class="i-sec"><h2>Escenas (${escenasVisibles.length})</h2>
+        <div class="i-sec"><h2>1 · Laboratorio libre</h2>
+          <table class="tabla"><tbody><tr><td class="t-ico">${ICONOS.lab}</td><td><a href="#lab">Electrostática</a><br><span>Cargas puntuales, líneas y anillos de carga que se arrastran en 3D; sondas de E y V; superficie gaussiana viva (flujo frente a carga encerrada); barra de comandos; deshacer y rehacer; experimento compartible por enlace.</span></td></tr></tbody></table>
+        </div>
+        <div class="i-sec"><h2>2 · Experimentos temáticos (${experimentos.length})</h2>
           <table class="tabla"><thead><tr><th class="t-ico"></th><th>Escena</th><th class="t-tema">Tema del programa</th><th>Ejercicios</th></tr></thead><tbody>${filasEscenas}</tbody></table>
         </div>
-        <div class="i-sec"><h2>Ejercicios del semestre (${ejercicios.length})</h2>
+        <div class="i-sec"><h2>3 · Ejercicios de la materia (${ejercicios.length})</h2>
           <table class="tabla"><thead><tr><th>Código</th><th>Ejercicio</th><th class="t-tema">Escena</th></tr></thead><tbody>${filasEj}</tbody></table>
         </div>
       </div>
@@ -259,7 +267,12 @@ function enrutar() {
   let id = location.hash.replace('#', '') || 'inicio';
   let opciones = {};
   const marcar = (clave) => document.querySelectorAll('.arbol .a-item').forEach((a) => a.classList.toggle('activa', a.dataset.id === clave));
-  if (id.startsWith('ej-')) {
+  if (id.startsWith('lab=')) {
+    // enlace compartido: #lab=<experimento comprimido>
+    opciones = { codigo: id.slice(4) };
+    id = 'lab';
+    marcar(id);
+  } else if (id.startsWith('ej-')) {
     const ej = EJERCICIOS.find((e) => rutaEj(e) === id);
     if (ej) opciones = { ejercicio: ej.id, ...ej.opciones };
     marcar(id);

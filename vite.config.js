@@ -5,5 +5,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 export default defineConfig({
   base: './',
   plugins: [viteSingleFile()],
+  // Web Workers en formato clásico: el formato módulo no funciona al abrir el HTML con doble clic (file://)
+  worker: { format: 'iife' },
   build: { assetsInlineLimit: 100000000, chunkSizeWarningLimit: 5000, cssCodeSplit: false, target: 'es2020' },
 });

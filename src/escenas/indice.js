@@ -12,8 +12,10 @@ import precipitador from './precipitador.js';
 import tms from './tms.js';
 import lorentz from './lorentz.js';
 import lineas from './lineas.js';
+import laboratorio from './laboratorio.js';
 
 export const GRUPOS = [
+  { id: 'lab', titulo: 'Laboratorio libre' },
   { id: 'electro', titulo: 'Electrostática' },
   { id: 'magneto', titulo: 'Magnetostática y materiales' },
   { id: 'dinamica', titulo: 'Electrodinámica' },
@@ -21,7 +23,7 @@ export const GRUPOS = [
   { id: 'bio', titulo: 'Bioelectromagnetismo' },
 ];
 
-export const ESCENAS = [inicio, electrostatica, gauss, precipitador, magnetostatica, lorentz, circuitos, induccion, poynting, lineas, ondas, tms];
+export const ESCENAS = [inicio, laboratorio, electrostatica, gauss, precipitador, magnetostatica, lorentz, circuitos, induccion, poynting, lineas, ondas, tms];
 
 /** Ejercicios de las prácticas y del parcial que el simulador puede cargar. */
 export const EJERCICIOS = [

@@ -58,10 +58,20 @@ export class Interaccion {
     const pos = new THREE.Vector3();
     o.obj.getWorldPosition(pos);
     const n = new THREE.Vector3();
-    switch (o.op.plano ?? 'xy') {
+    // el plano puede depender del evento (por ejemplo, Mayús = mover en vertical)
+    const plano = typeof o.op.plano === 'function' ? o.op.plano(e) : o.op.plano;
+    switch (plano ?? 'xy') {
       case 'xz': n.set(0, 1, 0); break;
       case 'yz': n.set(1, 0, 0); break;
       case 'camara': this.app.camara.getWorldDirection(n); break;
+      case 'vertical': {
+        // plano vertical que mira a la cámara: el objeto sube y baja siguiendo al puntero
+        this.app.camara.getWorldDirection(n);
+        n.z = 0;
+        if (n.lengthSq() < 1e-6) n.set(0, 1, 0);
+        n.normalize();
+        break;
+      }
       default: n.set(0, 0, 1);
     }
     this.plano.setFromNormalAndCoplanarPoint(n, pos);
