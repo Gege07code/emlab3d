@@ -45,6 +45,35 @@ export const EJEMPLOS = {
       sonda('P1', [0.04, 0, 0]),
     ],
   },
+  hilos: {
+    texto: 'Dos hilos y Ampère',
+    descripcion: 'Dos hilos paralelos con 6 A y −3 A. El lazo de Ampère Am1 rodea solo a H1: arrástralo para encerrar también a H2 (o a ninguno) y compara $\\oint \\vec B\\cdot d\\vec l$ con $\\mu_0 I_{enc}$. Las brújulas muestran cómo B rodea a cada hilo.',
+    objetos: [
+      { id: 'H1', tipo: 'hilo', visible: true, props: { I: 6, a: [-0.04, 0, -0.15], b: [-0.04, 0, 0.15] } },
+      { id: 'H2', tipo: 'hilo', visible: true, props: { I: -3, a: [0.04, 0, -0.15], b: [0.04, 0, 0.15] } },
+      { id: 'Am1', tipo: 'ampere', visible: true, props: { forma: 'circulo', R: 0.03, a: 0.06, b: 0.04, c: [-0.04, 0, 0.03], n: [0, 0, 1] } },
+      { id: 'Bj1', tipo: 'brujula', visible: true, props: { rejilla: '9', tam: 0.2, p: [0, 0, -0.04] } },
+    ],
+  },
+  solenoide: {
+    texto: 'Solenoide y brújulas',
+    descripcion: 'Un solenoide de 30 vueltas con 2 A. Dentro el campo es casi uniforme, $B\\approx\\mu_0 nI$; afuera se parece al de un imán de barra. La sonda P1 está en el centro y el lazo Am1 corta las vueltas de un lado: encierra $N I = 60$ A.',
+    objetos: [
+      { id: 'N1', tipo: 'solenoide', visible: true, props: { I: 2, N: 30, R: 0.02, L: 0.1, c: [0, 0, 0], n: [1, 0, 0] } },
+      sonda('P1', [0, 0, 0]),
+      { id: 'Am1', tipo: 'ampere', visible: true, props: { forma: 'rectangulo', R: 0.04, a: 0.03, b: 0.16, c: [0, 0.02, 0], n: [0, 0, 1] } },
+      { id: 'Bj1', tipo: 'brujula', visible: true, props: { rejilla: '9', tam: 0.22, p: [0, 0, -0.04] } },
+    ],
+  },
+  iman: {
+    texto: 'Imán y brújulas',
+    descripcion: 'Un imán de neodimio (Br = 1,2 T) con una rejilla de brújulas debajo. Arrastra el imán y mira cómo giran las agujas. El simulador lo trata como su corriente superficial equivalente $K = M = B_r/\\mu_0$.',
+    objetos: [
+      { id: 'Im1', tipo: 'iman', visible: true, props: { Br: 1.2, R: 0.01, L: 0.04, c: [0, 0, 0], n: [1, 0, 0] } },
+      { id: 'Bj1', tipo: 'brujula', visible: true, props: { rejilla: '9', tam: 0.2, p: [0, 0, -0.03] } },
+      sonda('P1', [0.04, 0, 0]),
+    ],
+  },
   cuadrupolo: {
     texto: 'Cuadrupolo',
     descripcion: 'Cuatro cargas alternadas: la carga total es cero y el campo lejano decae más rápido que el de un dipolo.',

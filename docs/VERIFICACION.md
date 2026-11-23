@@ -37,6 +37,10 @@ Hilo, espira, solenoide y Helmholtz frente a sus fórmulas; ∮A·dl frente a �
 | Disco, plano rectangular y cilindro (A1b) | Suma de 250 000 cargas puntuales; disco en el eje σ/2ε₀(1 − z/√(z² + R²)); rectángulo exacto (σ/πε₀)·arctan(AB/(h√(A² + B² + h²))); cilindro de 20 m frente a λ/(2πε₀r) | error < 10⁻³ % | ✔ `laboratorio.test.mjs` |
 | Esfera (superficie o volumen) | Ley de Gauss (kQ/r², kQr/R³, V(0) = 3kQ/2R) y discretización | exacta | ✔ `laboratorio.test.mjs` |
 | Gauss con distribuciones (A1b) | Q_enc por geometría exacta: arcos de anillo dentro de un cubo, casquete y lente esféricos, recorte del rectángulo contra el cubo | placa del capacitor en un cubo: 7×10⁻¹⁰ %; esfera de volumen en un cubo: 4×10⁻⁴ %; láminas inclinadas que cruzan la superficie: ~0,04 % (E·n salta en σ/ε₀; tolerancia 0,5 %) | ✔ `laboratorio.test.mjs` |
+| Circuitos cerrados (A2): hilo, espira, solenoide, bobina | Biot–Savart exacto por tramos frente a μ₀I/2πd, la espira en el eje y el solenoide finito | error < 0,1 % | ✔ `magnetismo.test.mjs` |
+| Imán cilíndrico (corriente superficial K = Br/μ₀) | Fórmula del eje de un imán cilíndrico y campo de dipolo lejano | error < 0,3 % (40 espiras equivalentes) | ✔ `magnetismo.test.mjs` |
+| Ley de Ampère viva | ∮B·dl por cuadratura adaptativa frente a μ₀I_enc con I_enc contada por geometría (tramos que cruzan la superficie del lazo) | error < 10⁻⁷ % (hilo a 1 mm del borde: 3×10⁻⁸ %; solenoide e imán: < 10⁻¹² %) | ✔ `magnetismo.test.mjs` |
+| Ley de Gauss del magnetismo | ∯B·dA numérico frente a 0, con referencia ∯\|B·n\| dA | < 0,02 % de la referencia | en la escena |
 | Voltímetro de dos puntas | V(A) − V(B) frente a −∫E·dl (Gauss–Legendre, 200 nodos) | error < 0,001 % | en la escena |
 | Sonda E/V | E = −∇V por diferencias centradas del potencial | error < 0,001 % | en la escena |
 | Documento, comandos y enlace | Deshacer/rehacer, ida y vuelta JSON y URL, analizador con coma decimal y unidades | 29 casos | ✔ `comandos.test.mjs` |

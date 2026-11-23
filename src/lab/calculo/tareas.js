@@ -3,7 +3,8 @@
 // También se prueban con Node. Todo en SI.
 
 import { campoFuentes, potencialFuentes, cargaFuente, basePerpendicular, discretizar } from '../../fisica/cargas3d.js';
-import { leyDeGaussAdaptativa, gaussLegendre } from '../../fisica/leyes.js';
+import { leyDeGaussAdaptativa, gaussLegendre, flujoAdaptativo } from '../../fisica/leyes.js';
+import { conductorDe, campoCircuitos, leyDeAmpere } from '../../fisica/corrientes3d.js';
 import { trazarLinea, puntosFibonacci } from '../../fisica/integradores.js';
 
 /** Distancia de un punto a una fuente (a su punto, a su segmento o a su alambre). */
@@ -140,17 +141,27 @@ export function lineasDeCampo(fuentes, op = {}) {
 }
 
 /** Ley de Gauss en vivo para una superficie del documento. */
-export function gauss(fuentes, sup) {
-  return leyDeGaussAdaptativa((x, y, z, o) => campoFuentes(fuentes, x, y, z, o), fuentes, sup);
+export function gauss(fuentes, sup, circuitos = []) {
+  const r = leyDeGaussAdaptativa((x, y, z, o) => campoFuentes(fuentes, x, y, z, o), fuentes, sup);
+  if (circuitos.length) {
+    // ley de Gauss del magnetismo: ∯B·dA = 0. Se compara con ∯|B·n| dA (cuánto flujo entra y sale).
+    const cond = conductorDe(circuitos);
+    const campoB = (x, y, z, o) => campoCircuitos(cond, x, y, z, o);
+    const total = flujoAdaptativo(campoB, sup, { escala: 1e-12, tolRel: 1, maxEvals: 4000, absoluto: true });
+    const neto = flujoAdaptativo(campoB, sup, { escala: Math.max(total.flujo, 1e-30), tolRel: 1e-6, maxEvals: 30000 });
+    r.flujoB = neto.flujo; r.flujoBabs = total.flujo;
+  }
+  return r;
 }
 
 /** Punto de entrada común (Worker o hilo principal). */
 export function ejecutarTarea(tarea, datos) {
   if (tarea === 'lineas') return lineasDeCampo(datos.fuentes, datos.opciones);
-  if (tarea === 'gauss') return datos.superficies.map((s) => ({ id: s.id, ...gauss(datos.fuentes, s.sup) }));
+  if (tarea === 'gauss') return datos.superficies.map((s) => ({ id: s.id, ...gauss(datos.fuentes, s.sup, datos.circuitos ?? []) }));
   if (tarea === 'medir') return medir(datos.fuentes, datos);
+  if (tarea === 'lineasB') return lineasDeB(datos.circuitos, datos.opciones);
   if (tarea === 'mapa') return mapaCorte(datos.fuentes, datos);
-  if (tarea === 'mapas') return datos.cortes.map((c) => ({ id: c.id, ...mapaCorte(datos.fuentes, c) }));
+  if (tarea === 'mapas') return datos.cortes.map((c) => ({ id: c.id, ...mapaCorte(datos.fuentes, { ...c, circuitos: datos.circuitos ?? [] }) }));
   if (tarea === 'equipotenciales') return equipotenciales(datos.fuentes, datos);
   throw new Error(`Tarea desconocida: ${tarea}`);
 }
@@ -169,15 +180,17 @@ export function transferibles(resultado) {
  * Valores de V o |E| en una rejilla res × res sobre un plano (centro c, ejes eu y ev, lado tam).
  * La rejilla se recorre fila por fila (v) y columna por columna (u), igual que la textura del mapa.
  */
-export function mapaCorte(fuentes, { c, eu, ev, tam, res, magnitud }) {
+export function mapaCorte(fuentes, { c, eu, ev, tam, res, magnitud, circuitos = [] }) {
   const valores = new Float32Array(res * res);
   const E = [0, 0, 0];
+  const cond = magnitud === 'B' ? conductorDe(circuitos) : null;
   for (let j = 0; j < res; j++) {
     const sv = (j / (res - 1) - 0.5) * tam;
     for (let i = 0; i < res; i++) {
       const su = (i / (res - 1) - 0.5) * tam;
       const x = c[0] + su * eu[0] + sv * ev[0], y = c[1] + su * eu[1] + sv * ev[1], z = c[2] + su * eu[2] + sv * ev[2];
-      if (magnitud === 'V') valores[j * res + i] = potencialFuentes(fuentes, x, y, z, 0.002);
+      if (magnitud === 'B') { campoCircuitos(cond, x, y, z, E); valores[j * res + i] = Math.hypot(E[0], E[1], E[2]); }
+      else if (magnitud === 'V') valores[j * res + i] = potencialFuentes(fuentes, x, y, z, 0.002);
       else { campoFuentes(fuentes, x, y, z, E, 0.002); valores[j * res + i] = Math.hypot(E[0], E[1], E[2]); }
     }
   }
@@ -254,8 +267,9 @@ export function equipotenciales(fuentes, { centro, semilado, n = 40, niveles = n
  * Voltímetros: V_AB = V(A) − V(B) y, por otro camino, −∫_B^A E·dl con Gauss–Legendre de 200 nodos.
  * Superficies: E·n en cada vértice de su malla (para colorearla).
  */
-export function medir(fuentes, { sondas = [], voltimetros = [], superficies = [] }) {
+export function medir(fuentes, { sondas = [], voltimetros = [], superficies = [], circuitos = [], brujulas = [], lazos = [] }) {
   const E = [0, 0, 0];
+  const cond = conductorDe(circuitos), Bv = [0, 0, 0];
   const resSondas = sondas.map(({ id, p }) => {
     const [x, y, z] = p;
     campoFuentes(fuentes, x, y, z, E);
@@ -266,7 +280,8 @@ export function medir(fuentes, { sondas = [], voltimetros = [], superficies = []
       a[k] += h; b[k] -= h;
       return -(potencialFuentes(fuentes, ...a) - potencialFuentes(fuentes, ...b)) / (2 * h);
     });
-    return { id, E: [...E], mag: Math.hypot(...E), V, gradMag: Math.hypot(...g) };
+    campoCircuitos(cond, x, y, z, Bv);
+    return { id, E: [...E], mag: Math.hypot(...E), V, gradMag: Math.hypot(...g), B: [...Bv], magB: Math.hypot(...Bv) };
   });
   const { x: gx, w: gw } = gaussLegendre(200);
   const resVolt = voltimetros.map(({ id, a, b }) => {
@@ -288,5 +303,89 @@ export function medir(fuentes, { sondas = [], voltimetros = [], superficies = []
     }
     return { id, valores };
   });
-  return { sondas: resSondas, voltimetros: resVolt, superficies: resSup };
+  const resBrujulas = brujulas.map(({ id, puntos }) => ({ id, B: campoEnPuntos(cond, puntos) }));
+  const resLazos = lazos.map(({ id, lazo }) => ({ id, ...leyDeAmpere(circuitos, lazo, cond) }));
+  return { sondas: resSondas, voltimetros: resVolt, superficies: resSup, brujulas: resBrujulas, lazos: resLazos };
+}
+
+// ───────────── A2: campo magnético de los circuitos ─────────────
+
+/** Semillas de las líneas de B de un circuito: puntos que las líneas atraviesan (dentro de espiras, alrededor de hilos). */
+function semillasB(f, n) {
+  const out = [];
+  const fr = (k) => -0.85 + (1.7 * (k + 0.5)) / n;          // fracciones simétricas en (−0,85; 0,85)
+  if (f.tipo === 'hilo') {
+    const d = [f.b[0] - f.a[0], f.b[1] - f.a[1], f.b[2] - f.a[2]];
+    const { u } = basePerpendicular(d);
+    const radios = [0.006, 0.012, 0.02, 0.03, 0.045, 0.065, 0.09, 0.12].slice(0, Math.max(3, n));
+    for (const [i, t] of [0.5, 0.3, 0.7].entries()) {
+      for (const r of radios) {
+        if (i > 0 && r > 0.03) continue;
+        out.push([0, 1, 2].map((k) => f.a[k] + t * d[k] - r * u[k]));
+      }
+    }
+    return out;
+  }
+  if (f.tipo === 'espira' || f.tipo === 'espiraRect' || f.tipo === 'solenoide' || f.tipo === 'iman') {
+    const { u, v } = basePerpendicular(f.n);
+    const R = f.tipo === 'espiraRect' ? f.a / 2 : f.R;
+    const R2 = f.tipo === 'espiraRect' ? f.b / 2 : f.R;
+    for (let k = 0; k < n; k++) out.push([0, 1, 2].map((j) => f.c[j] + fr(k) * R * u[j]));
+    if (f.tipo !== 'espira' && f.tipo !== 'espiraRect') for (let k = 0; k < Math.ceil(n / 2); k++) out.push([0, 1, 2].map((j) => f.c[j] + fr(k * 2) * R2 * v[j]));
+    return out;
+  }
+  if (f.tipo === 'bobina') {
+    const c = [0, 1, 2].map((k) => f.puntos.reduce((s, p) => s + p[k], 0) / f.puntos.length);
+    out.push(c);
+    const paso = Math.max(1, Math.floor(f.puntos.length / n));
+    for (let i = 0; i < f.puntos.length && out.length < n + 1; i += paso) out.push([0, 1, 2].map((k) => c[k] + 0.6 * (f.puntos[i][k] - c[k])));
+    return out;
+  }
+  return out;
+}
+
+/**
+ * Líneas de B. Las líneas de B no empiezan ni terminan (∇·B = 0): se trazan hacia adelante hasta
+ * que se cierran o salen de la caja, y si no se cerraron también hacia atrás.
+ */
+export function lineasDeB(circuitos, op = {}) {
+  const { limite = 0.3, paso = 0.002, maxPasos = 900, porCircuito = 8 } = op;
+  const cond = conductorDe(circuitos);
+  const campo = (x, y, z, o) => campoCircuitos(cond, x, y, z, o);
+  const lineas = [];
+  for (const f of circuitos) {
+    for (const s0 of semillasB(f, porCircuito)) {
+      const ida = trazarLinea(campo, s0, 1, { paso, maxPasos, limite, cerrar: paso * 2 });
+      if (ida.motivo === 'cerrada' || ida.motivo === 'nulo') { if (ida.puntos.length > 9) lineas.push(ida); continue; }
+      const vuelta = trazarLinea(campo, s0, -1, { paso, maxPasos, limite });
+      // une la vuelta (invertida) con la ida
+      const nv = vuelta.puntos.length / 3, pts = [], mags = [];
+      for (let i = nv - 1; i >= 1; i--) { pts.push(vuelta.puntos[i * 3], vuelta.puntos[i * 3 + 1], vuelta.puntos[i * 3 + 2]); mags.push(vuelta.magnitudes[i] ?? 0); }
+      pts.push(...ida.puntos); mags.push(...ida.magnitudes.slice(0, ida.puntos.length / 3));
+      if (pts.length > 9) lineas.push({ puntos: pts, magnitudes: mags });
+    }
+  }
+  return empaquetar(lineas);
+}
+
+/** Empaqueta líneas en arreglos tipados transferibles (igual formato que lineasDeCampo). */
+function empaquetar(lineas) {
+  let np = 0;
+  for (const l of lineas) np += l.puntos.length / 3;
+  const puntos = new Float32Array(np * 3), magnitudes = new Float32Array(np), cortes = new Int32Array(lineas.length + 1);
+  let k = 0;
+  lineas.forEach((l, i) => {
+    cortes[i] = k;
+    puntos.set(l.puntos, k * 3);
+    magnitudes.set(l.magnitudes.slice(0, l.puntos.length / 3), k);
+    k += l.puntos.length / 3;
+  });
+  cortes[lineas.length] = k;
+  return { puntos, magnitudes, cortes };
+}
+
+/** B en una lista de puntos (brújulas). */
+function campoEnPuntos(cond, puntos) {
+  const B = [0, 0, 0];
+  return puntos.map((p) => { campoCircuitos(cond, p[0], p[1], p[2], B); return [B[0], B[1], B[2]]; });
 }

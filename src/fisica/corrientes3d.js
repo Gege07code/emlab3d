@@ -48,12 +48,16 @@ export function lazosDe(f) {
   if (f.tipo === 'solenoide') {
     const { n: e, u, v } = basePerpendicular(f.n);
     const porVuelta = 24, m = Math.max(2, Math.round(f.N * porVuelta) + 1);
+    const fase = 0.1234;          // desfase: así ningún vértice cae justo sobre un plano coordenado
     const pts = [];
     for (let k = 0; k < m; k++) {
-      const s = k / (m - 1), t = 2 * Math.PI * f.N * s;
+      const s = k / (m - 1), t = fase + 2 * Math.PI * f.N * s;
       pts.push(suma(suma(suma(f.c, u, f.R * Math.cos(t)), v, f.R * Math.sin(t)), e, -f.L / 2 + f.L * s));
     }
-    // se cierra con un tramo recto por el costado, de un extremo al otro (lo que en un circuito real hace el cable)
+    // el circuito se cierra lejos (a 1 m, en una dirección oblicua), como el cable de una fuente real
+    const w = [0, 1, 2].map((k) => (u[k] + v[k] + 0.5 * e[k]) / 1.5);
+    const fin = pts[pts.length - 1], ini = pts[0];
+    pts.push(suma(fin, w, 1), suma(ini, w, 1));
     return [{ puntos: Float64Array.from(pts.flat()), I: f.I, cerrado: true }];
   }
   if (f.tipo === 'bobina') {

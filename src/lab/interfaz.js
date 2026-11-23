@@ -18,6 +18,9 @@ function colorMuestra(o) {
   if (['disco', 'plano', 'cilindro'].includes(o.tipo)) return tema.color(o.props.sigma >= 0 ? '#ff4d5e' : '#4d8bff');
   if (o.tipo === 'esfera') return tema.color(o.props.Q >= 0 ? '#ff4d5e' : '#4d8bff');
   if (o.tipo === 'gaussiana') return tema.color('#5eead4');
+  if (['hilo', 'espira', 'solenoide', 'bobina'].includes(o.tipo)) return '#b87333';
+  if (o.tipo === 'iman') return '#dc2626';
+  if (o.tipo === 'ampere') return '#16a34a';
   return tema.css('--tinta-2');
 }
 
@@ -122,8 +125,9 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
   caja.innerHTML = `<div class="lab-paleta" role="toolbar" aria-label="Insertar objetos">
       ${B('carga+', '+q', 'Carga positiva (2 nC)')}${B('carga-', '−q', 'Carga negativa (−2 nC)')}
       ${MENU('Distribuciones', [['segmento', 'Línea de carga', 'segmento con λ uniforme'], ['anillo', 'Anillo', 'λ uniforme'], ['disco', 'Disco', 'σ uniforme'], ['plano', 'Plano', 'rectángulo con σ uniforme'], ['esfera', 'Esfera', 'Q en el volumen o la superficie'], ['cilindro', 'Cilindro', 'σ en la superficie lateral']])}
-      ${MENU('Instrumentos', [['sonda', 'Sonda E/V', 'mide E y V en un punto'], ['voltimetro', 'Voltímetro', 'V_AB entre dos puntas'], ['corte', 'Plano de corte', 'mapa de V o |E| con isolíneas']])}
-      ${MENU('Leyes', [['gauss-esfera', 'Gauss: esfera', 'flujo frente a carga encerrada'], ['gauss-cubo', 'Gauss: cubo', 'flujo frente a carga encerrada']])}
+      ${MENU('Corrientes', [['hilo', 'Hilo recto', 'con corriente (vuelve lejos)'], ['espira', 'Espira', 'circular o rectangular'], ['solenoide', 'Solenoide', 'hélice de N vueltas'], ['iman', 'Imán', 'cilíndrico, Br = 1,2 T'], ['bobina-mano', 'Bobina a mano', 'dibújala con el ratón']])}
+      ${MENU('Instrumentos', [['sonda', 'Sonda E/B/V', 'mide E, B y V en un punto'], ['brujula', 'Brújula', 'se orienta con B'], ['brujulas', 'Rejilla de brújulas', '9 × 9 en el piso'], ['voltimetro', 'Voltímetro', 'V_AB entre dos puntas'], ['corte', 'Plano de corte', 'mapa de V o |E| con isolíneas']])}
+      ${MENU('Leyes', [['gauss-esfera', 'Gauss: esfera', 'flujo frente a carga encerrada'], ['gauss-cubo', 'Gauss: cubo', 'flujo frente a carga encerrada'], ['ampere', 'Lazo de Ampère', 'circulación de B frente a corriente enlazada']])}
       <span class="lab-sep"></span>
       ${B('deshacer', '↶', 'Deshacer (Ctrl+Z)')}${B('rehacer', '↷', 'Rehacer (Ctrl+Y)')}
       <span class="lab-sep"></span>
@@ -162,6 +166,7 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     if (e.key === 'ArrowDown') { posHist = Math.min(historial.length, posHist + 1); entrada.value = historial[posHist] ?? ''; e.preventDefault(); }
     if (e.key === 'Escape') entrada.blur();
   });
+  const extras = {};   // acciones que agrega la escena después (por ejemplo, dibujar una bobina)
   const cerrarMenus = () => caja.querySelectorAll('.lab-lista-m').forEach((l) => { l.hidden = true; });
   const fuera = (e) => { if (!e.target.closest('.lab-menu')) cerrarMenus(); };
   document.addEventListener('pointerdown', fuera);
@@ -174,6 +179,7 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     const a = b.dataset.a;
     if (a === 'ayuda') { ayuda.hidden = !ayuda.hidden; return; }
     if (acciones[a]) { acciones[a](); return; }
+    if (extras[a]) { extras[a](); return; }
     // inserción: el objeto nuevo aparece cerca del centro, desplazado para no tapar a otro
     const n = doc.objetos.length;
     const libre = [((n % 5) - 2) * 0.02, -0.03 + Math.floor(n / 5) * 0.02, 0];
@@ -191,6 +197,13 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       cilindro: () => doc.crear('cilindro', { c: libre }),
       voltimetro: () => doc.crear('voltimetro', { a: [libre[0] - 0.04, libre[1] - 0.04, 0], b: [libre[0] + 0.04, libre[1] - 0.04, 0] }),
       corte: () => doc.crear('corte', { c: [0, 0, 0] }),
+      hilo: () => doc.crear('hilo', { a: [libre[0], libre[1], -0.15], b: [libre[0], libre[1], 0.15] }),
+      espira: () => doc.crear('espira', { c: libre }),
+      solenoide: () => doc.crear('solenoide', { c: libre }),
+      iman: () => doc.crear('iman', { c: libre }),
+      brujula: () => doc.crear('brujula', { p: [libre[0] + 0.04, libre[1], 0] }),
+      brujulas: () => doc.crear('brujula', { rejilla: '9', tam: 0.2, p: [0, 0, 0] }),
+      ampere: () => doc.crear('ampere', { c: libre }),
     }[a];
     if (!crear) return;
     const o = crear();
@@ -255,6 +268,8 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
 
   return {
     caja, mensaje,
+    /** Registra una acción de la paleta que maneja la escena. */
+    alAccion(nombre, fn) { extras[nombre] = fn; },
     /** Borra un mensaje de error pendiente (se llama con cada cambio del experimento). */
     limpiarError() { if (msg.classList.contains('error')) { msg.classList.remove('visible', 'error'); clearTimeout(tMsg); } },
     destruir() { clearTimeout(tMsg); document.removeEventListener('pointerdown', fuera); caja.remove(); },

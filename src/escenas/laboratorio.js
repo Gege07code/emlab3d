@@ -25,7 +25,8 @@ import { LineasCampo } from '../visual/campos.js';
 import * as THREE from 'three';
 import { escalaLog, escalaLogSigno, mapaCalor, mapaDivergente } from '../visual/colores.js';
 import { marcasLog, marcasLogSigno } from '../nucleo/barracolor.js';
-import { rampaE } from './comun.js';
+import { rampaE, rampaB } from './comun.js';
+import { MU0 } from '../fisica/constantes.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 import { descargarTexto } from '../nucleo/grafica.js';
 import { textoConFormulas } from '../nucleo/ui.js';
@@ -45,11 +46,11 @@ export default {
   id: 'lab',
   grupo: 'lab',
   icono: 'lab',
-  corto: 'Electrostática',
+  corto: 'Campos E y B',
   subtitulo: 'arma tu propio experimento',
-  titulo: 'Laboratorio libre · electrostática',
-  tema: 'Laboratorio libre · cargas, distribuciones, instrumentos y ley de Gauss viva',
-  resumen: 'Inserta cargas, líneas y anillos de carga, sondas y superficies gaussianas; arrástralos en 3D o escribe comandos. La ley de Gauss se comprueba en vivo.',
+  titulo: 'Laboratorio libre · campos eléctricos y magnéticos',
+  tema: 'Laboratorio libre · cargas, corrientes, imanes, instrumentos y leyes vivas',
+  resumen: 'Inserta cargas y distribuciones, hilos, espiras, solenoides, imanes, sondas, brújulas, voltímetros, superficies gaussianas y lazos de Ampère; arrástralos en 3D o escribe comandos. Las leyes de Gauss y de Ampère se comprueban en vivo.',
 
   crear(ctx, op = {}) {
     const { raiz, panel, hud, app } = ctx;
@@ -59,12 +60,13 @@ export default {
     hud.leyenda([
       { color: '#ff4d5e', texto: 'Carga positiva' }, { color: '#4d8bff', texto: 'Carga negativa' },
       { color: '#ff7a45', texto: 'Líneas de E (más intensas: |E| mayor)' },
+      { color: '#38bdf8', texto: 'Líneas de B (corrientes e imanes)' },
       { color: '#2563eb', texto: 'Gauss: rojo = E sale, azul = E entra' },
     ]);
 
     const doc = new Documento();
     const calc = new Calculador();
-    const conf = { lineas: true, densidad: 6, nombres: true, equipot: false };
+    const conf = { lineas: true, densidad: 6, nombres: true, equipot: false, lineasB: true, densidadB: 8 };
     let seleccion = null;
     let gaussRes = new Map();         // id → { flujo, qenc, teorico } (llega del Worker)
 
@@ -82,6 +84,8 @@ export default {
     const sVis = panel.seccion('Vista');
     sVis.interruptor({ etiqueta: 'Líneas de campo E', valor: conf.lineas, alCambiar: (v) => { conf.lineas = v; lineas.visible = v; if (v) pedirLineas(); } });
     sVis.deslizador({ etiqueta: 'Líneas por nC (regla de Faraday)', min: 2, max: 14, paso: 1, valor: conf.densidad, alCambiar: (v) => { conf.densidad = v; pedirLineas(); } });
+    sVis.interruptor({ etiqueta: 'Líneas de campo B', valor: conf.lineasB, alCambiar: (v) => { conf.lineasB = v; lineasB.visible = v; if (v) pedirLineasB(); } });
+    sVis.deslizador({ etiqueta: 'Líneas de B por circuito', min: 3, max: 16, paso: 1, valor: conf.densidadB, alCambiar: (v) => { conf.densidadB = v; pedirLineasB(); } });
     sVis.interruptor({ etiqueta: 'Nombres de los objetos', valor: conf.nombres, alCambiar: (v) => { conf.nombres = v; sincronizar(); } });
     sVis.interruptor({ etiqueta: 'Superficies equipotenciales 3D', valor: conf.equipot, alCambiar: (v) => { conf.equipot = v; grupoEquipot.visible = v; if (v) pedirEquipot(); } });
     const notaEquipot = sVis.nota('');
@@ -90,6 +94,8 @@ export default {
 
     // ── 3D ──
     const lineas = new LineasCampo({ ancho: 2, puntas: true });
+    const lineasB = new LineasCampo({ ancho: 2, puntas: true });
+    raiz.add(lineasB);
     raiz.add(lineas);
     const vistas = new Map();         // id → vista
 
@@ -189,11 +195,25 @@ export default {
         lineas.fijar(l, (m) => rampaE(escalaLog(m, 3e2, 3e5)), { cada: 2.4, tamPunta: 1.1 });
       });
 
+    const pedirLineasB = enSerie('lineasB', 'lineasB',
+      () => ({ circuitos: doc.circuitos(), opciones: { porCircuito: conf.densidadB, limite: 0.3 } }),
+      (r) => {
+        if (!conf.lineasB) return;
+        const P = r.puntos;
+        for (let i = 0; i < P.length; i++) P[i] *= CM;
+        const l = [];
+        for (let i = 0; i < r.cortes.length - 1; i++) l.push({ puntos: P.subarray(r.cortes[i] * 3, r.cortes[i + 1] * 3), magnitudes: r.magnitudes.subarray(r.cortes[i], r.cortes[i + 1]) });
+        // escala de color: del percentil 10 al 95 de |B| a lo largo de las líneas
+        const orden = Array.from(r.magnitudes).filter((x) => x > 0).sort((a, b) => a - b);
+        const bmin = orden[Math.floor(orden.length * 0.1)] || 1e-7, bmax = orden[Math.floor(orden.length * 0.95)] || 1e-3;
+        lineasB.fijar(l, (m) => rampaB(escalaLog(m, bmin, bmax)), { cada: 2.4, tamPunta: 1.1 });
+      });
+
     // mapas de los planos de corte: se normalizan con la misma escala que la barra de colores
     let escalasCorte = new Map();
     const pedirMapas = enSerie('mapas', 'mapas',
       () => ({
-        fuentes: doc.fuentes(),
+        fuentes: doc.fuentes(), circuitos: doc.circuitos(),
         cortes: doc.objetos.filter((o) => o.tipo === 'corte' && o.visible).map((o) => {
           const [eu, ev] = EJES_CORTE[o.props.plano];
           return { id: o.id, c: o.props.c, eu, ev, tam: o.props.tam, res: RES_CORTE, magnitud: o.props.magnitud };
@@ -224,7 +244,7 @@ export default {
       if (!e) { hud.barraColor(null); return; }
       hud.barraColor(e.magnitud === 'V'
         ? { titulo: `Potencial V (${id}, plano ${e.plano})`, mapa: (t) => mapaDivergente(2 * t - 1), marcas: marcasLogSigno(e.vmax * 1e-3, e.vmax, 'V') }
-        : { titulo: `Campo |E| (${id}, plano ${e.plano})`, mapa: (t) => mapaCalor(t), marcas: marcasLog(e.vmax * 1e-3, e.vmax, 'V/m') });
+        : { titulo: `Campo |${e.magnitud}| (${id}, plano ${e.plano})`, mapa: (t) => mapaCalor(t), marcas: marcasLog(e.vmax * 1e-3, e.vmax, e.magnitud === 'B' ? 'T' : 'V/m') });
     }
 
     // superficies equipotenciales en una caja que contiene a todos los objetos
@@ -256,7 +276,7 @@ export default {
 
     const pedirGauss = enSerie('gauss', 'gauss',
       () => ({
-        fuentes: doc.fuentes(), res: 96,
+        fuentes: doc.fuentes(), circuitos: doc.circuitos(), res: 96,
         superficies: doc.objetos.filter((o) => o.tipo === 'gaussiana' && o.visible).map((o) => ({ id: o.id, sup: TIPOS.gaussiana.superficie(o) })),
       }),
       (r) => { gaussRes = new Map(r.map((x) => [x.id, x])); actualizarMediciones(); });
@@ -264,17 +284,22 @@ export default {
     // ── Mediciones y cuaderno ──
     const E = [0, 0, 0];
     // resultados del Worker (sondas, voltímetros); se muestran cuando llegan
-    let medidas = { sondas: new Map(), voltimetros: new Map() };
+    let medidas = { sondas: new Map(), voltimetros: new Map(), lazos: new Map() };
     const pedirMedidas = enSerie('medir', 'medir',
       () => ({
         fuentes: doc.fuentes(),
         sondas: doc.objetos.filter((o) => o.tipo === 'sonda' && o.visible).map((o) => ({ id: o.id, p: o.props.p })),
+        circuitos: doc.circuitos(),
+        brujulas: doc.objetos.filter((o) => o.tipo === 'brujula' && o.visible && vistas.get(o.id)).map((o) => ({ id: o.id, puntos: vistas.get(o.id).puntosMedicion(o) })),
+        lazos: doc.objetos.filter((o) => o.tipo === 'ampere' && o.visible).map((o) => ({ id: o.id, lazo: TIPOS.ampere.lazo(o) })),
         voltimetros: doc.objetos.filter((o) => o.tipo === 'voltimetro' && o.visible).map((o) => ({ id: o.id, a: o.props.a, b: o.props.b })),
         superficies: doc.objetos.filter((o) => o.tipo === 'gaussiana' && o.visible && vistas.get(o.id)).map((o) => ({ id: o.id, ...vistas.get(o.id).muestras() })),
       }),
       (r) => {
-        medidas = { sondas: new Map(r.sondas.map((x) => [x.id, x])), voltimetros: new Map(r.voltimetros.map((x) => [x.id, x])) };
+        medidas = { sondas: new Map(r.sondas.map((x) => [x.id, x])), voltimetros: new Map(r.voltimetros.map((x) => [x.id, x])), lazos: new Map(r.lazos.map((x) => [x.id, x])) };
         for (const sup of r.superficies) vistas.get(sup.id)?.colorear(sup.valores);
+        for (const b of r.brujulas) vistas.get(b.id)?.fijarB(b.B);
+        for (const so of r.sondas) vistas.get(so.id)?.fijarB?.(so.B);
         actualizarMediciones();
       });
 
@@ -289,7 +314,7 @@ export default {
         const m = medidas.sondas.get(o.id);
         if (!m) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
         h += `<div class="lab-med"><b>${o.id}</b><span>|E| = ${fmtSI(m.mag, 'V/m', 4)}</span><span>V = ${fmtSI(m.V, 'V', 4)}</span>
-          <span class="lab-med-sub">E = (${m.E.map((v) => fmt(v, 3)).join('; ')}) V/m</span></div>`;
+          <span class="lab-med-sub">E = (${m.E.map((v) => fmt(v, 3)).join('; ')}) V/m${m.magB > 0 ? ` · |B| = ${fmtSI(m.magB, 'T', 4)}` : ''}</span></div>`;
         bloques.push({
           titulo: `Sonda ${o.id}: superposición`,
           datos: [`P=(${o.props.p.map((v) => tex(v, 3)).join(';\\ ')})\\,\\mathrm{m}`, `\\text{${fuentes.length} fuente(s)}`],
@@ -360,7 +385,38 @@ export default {
           verif: Math.abs(Vab) > 1e-9 ? { etiqueta: 'Verificación: −∫E·dl por Gauss–Legendre (200 nodos) frente a V(A) − V(B)', sim: VabInt, teo: Vab, unidad: 'V', tolerancia: 0.1 } : undefined,
         });
       }
-      if (!h) h = '<p class="lab-vacio">Agrega una sonda, un voltímetro o una superficie gaussiana para medir.</p>';
+      for (const o of doc.objetos.filter((x) => x.tipo === 'ampere' && x.visible)) {
+        const a = medidas.lazos.get(o.id);
+        if (!a) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
+        vistas.get(o.id)?.lectura?.(`∮B·dl = ${fmtSI(a.circulacion, 'T·m', 3)}`);
+        h += `<div class="lab-med"><b>${o.id}</b><span>∮B·dl = ${fmtSI(a.circulacion, 'T·m', 4)}</span><span>I<sub>enc</sub> = ${fmtSI(a.Ienc, 'A', 4)}</span>
+          <span class="lab-med-sub">μ₀I<sub>enc</sub> = ${fmtSI(a.teorico, 'T·m', 4)} · ${a.cruces} cruce(s) de conductores</span></div>`;
+        const escala = MU0 * doc.circuitos().reduce((t, c) => t + Math.abs(c.I ?? (c.Br ? (c.Br / MU0) * c.L : 0)), 0);
+        bloques.push({
+          titulo: `Ley de Ampère en ${o.id} (${o.props.forma})`,
+          texto: a.rozan
+            ? `<b>Un conductor pasa justo por el borde del lazo.</b> Ahí B es infinito y no está definido si la corriente está dentro o fuera: mueve el lazo.`
+            : `La corriente enlazada se cuenta por <b>geometría</b>: ${a.cruces} tramo(s) de conductor atraviesan la superficie del lazo, cada uno con su signo (regla de la mano derecha con la normal del lazo). La circulación se integra <b>numéricamente</b> con el campo de Biot–Savart de todos los circuitos, también los de afuera. Un imán aporta su corriente superficial equivalente K = M.`,
+          datos: [`I_{enc}=${texSI(a.Ienc, 'A', 4)}`, `\\mu_0=4\\pi\\times10^{-7}\\,\\mathrm{T\\,m/A}`],
+          formula: '\\oint_C \\vec B\\cdot d\\vec l=\\mu_0 I_{enc}',
+          reemplazo: `\\mu_0 I_{enc}=(4\\pi\\times10^{-7})(${tex(a.Ienc, 4)})=${texSI(a.teorico, '\\mathrm{T\\cdot m}', 4)}`,
+          resultado: `\\oint_C \\vec B\\cdot d\\vec l=${texSI(a.circulacion, '\\mathrm{T\\cdot m}', 4)}`,
+          verif: a.rozan ? undefined : { etiqueta: `Verificación: ∮B·dl por cuadratura adaptativa (${fmt(a.evals, 3)} evaluaciones) frente a μ₀ I_enc contada por geometría`, sim: a.circulacion, teo: a.teorico, unidad: 'T·m', tolerancia: 0.01, escala: escala || 1e-12, escalaNombre: 'μ₀Σ|I|' },
+        });
+      }
+      // ley de Gauss magnética en cada superficie gaussiana: ∯B·dA = 0 (no hay monopolos)
+      for (const o of superficies) {
+        const r = gaussRes.get(o.id);
+        if (!r || r.flujoB === undefined) continue;
+        bloques.push({
+          titulo: `Ley de Gauss del magnetismo en ${o.id}`,
+          texto: 'Las líneas de B no empiezan ni terminan: todo el flujo magnético que entra en una superficie cerrada también sale. El simulador integra numéricamente B·n sobre la superficie y lo compara con el flujo que la atraviesa en total, ∯|B·n| dA.',
+          formula: '\\oint_S \\vec B\\cdot d\\vec A=0',
+          resultado: `\\oint_S \\vec B\\cdot d\\vec A=${texSI(r.flujoB, '\\mathrm{Wb}', 3)}\\quad(\\text{de }${texSI(r.flujoBabs, '\\mathrm{Wb}', 3)}\\text{ que la atraviesan})`,
+          verif: { etiqueta: 'Verificación: flujo neto de B frente a cero (referencia: ∯|B·n| dA)', sim: r.flujoB, teo: 0, unidad: 'Wb', tolerancia: 0.1, escala: Math.max(r.flujoBabs, 1e-30), escalaNombre: '∯|B·n| dA' },
+        });
+      }
+      if (!h) h = '<p class="lab-vacio">Agrega una sonda, un voltímetro, un lazo de Ampère o una superficie gaussiana para medir.</p>';
       med.innerHTML = h;
       cuaderno.mostrar(bloques.length ? bloques : [{ titulo: 'Sin mediciones', texto: 'El cuaderno muestra el cálculo de cada sonda (superposición) y de cada superficie gaussiana (flujo frente a carga encerrada).' }]);
       const s = (seleccion && doc.obtener(seleccion)?.tipo === 'sonda') ? doc.obtener(seleccion) : sondas[0];
@@ -419,6 +475,7 @@ export default {
       pedirLineas();
       pedirGauss();
       pedirMedidas();
+      if (doc.circuitos().length) pedirLineasB(); else lineasB.fijar([], () => [0, 0, 0]);
       if (doc.objetos.some((o) => o.tipo === 'corte')) pedirMapas(); else if (escalasCorte.size) { escalasCorte = new Map(); mostrarBarra(); }
       if (conf.equipot) pedirEquipot();
       actualizarMediciones();
@@ -458,10 +515,80 @@ export default {
     }
     editor.mostrar(null);
 
+    // ── Bobina dibujada a mano: se traza con el ratón (o el dedo) sobre el plano z = 0 ──
+    const dibujo = { activo: false, puntos: [], linea: null };
+    const planoDibujo = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), rayo = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    const lienzo = app.renderer.domElement;
+    const puntoEn = (e) => {
+      const r = lienzo.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      rayo.setFromCamera(ndc, app.camara);
+      const p = new THREE.Vector3();
+      return rayo.ray.intersectPlane(planoDibujo, p) ? p : null;
+    };
+    const alBajar = (e) => {
+      if (!dibujo.activo) return;
+      const p = puntoEn(e);
+      if (!p) return;
+      e.preventDefault(); e.stopPropagation();
+      dibujo.puntos = [p];
+      dibujo.linea = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, p]), new THREE.LineBasicMaterial({ color: 0xb87333 }));
+      raiz.add(dibujo.linea);
+      lienzo.setPointerCapture(e.pointerId);
+    };
+    const alMover = (e) => {
+      if (!dibujo.activo || !dibujo.linea) return;
+      const p = puntoEn(e);
+      if (!p || p.distanceTo(dibujo.puntos[dibujo.puntos.length - 1]) < 0.3) return;     // un punto cada 3 mm
+      dibujo.puntos.push(p);
+      dibujo.linea.geometry.dispose();
+      dibujo.linea.geometry = new THREE.BufferGeometry().setFromPoints(dibujo.puntos);
+    };
+    const alSubir = () => {
+      if (!dibujo.activo || !dibujo.linea) return;
+      raiz.remove(dibujo.linea); dibujo.linea.geometry.dispose(); dibujo.linea = null;
+      terminarDibujo();
+    };
+    function terminarDibujo() {
+      const pts = dibujo.puntos;
+      dibujo.activo = false; app.controles.enabled = true; lienzo.style.cursor = '';
+      if (pts.length < 8) { app.aviso('La bobina es muy corta: dibuja un trazo más largo'); return; }
+      // se remuestrea a 64 puntos igualmente espaciados a lo largo del trazo (y se cierra)
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+      const total = cum[cum.length - 1], res = [];
+      for (let k = 0, j = 0; k < 64; k++) {
+        const d = (total * k) / 64;
+        while (j < cum.length - 2 && cum[j + 1] < d) j++;
+        const t = (d - cum[j]) / Math.max(1e-9, cum[j + 1] - cum[j]);
+        const p = pts[j].clone().lerp(pts[j + 1], t);
+        res.push([p.x / CM, p.y / CM, p.z / CM].map((x) => Math.round(x * 1e5) / 1e5));
+      }
+      const o = doc.crear('bobina', { puntos: res, I: 5 });
+      doc.agregar(o);
+      seleccionar(o.id);
+      app.aviso(`${o.id} creada: bobina cerrada de 64 puntos con I = 5 A`);
+    }
+    lienzo.addEventListener('pointerdown', alBajar, true);
+    lienzo.addEventListener('pointermove', alMover);
+    lienzo.addEventListener('pointerup', alSubir);
+    barras.alAccion('bobina-mano', () => {
+      dibujo.activo = true; app.controles.enabled = false; lienzo.style.cursor = 'crosshair';
+      app.aviso('Dibuja la bobina sobre el piso (z = 0) manteniendo presionado; al soltar se cierra');
+    });
+
     return {
       documento: doc,
       vistas,            // para depurar y para las pruebas automáticas
+      actualizar(dt) {
+        const h = dt || 1 / 60;
+        for (const v of vistas.values()) v.animar?.(h);     // brújulas: giro amortiguado
+      },
       destruir() {
+        lienzo.removeEventListener('pointerdown', alBajar, true);
+        lienzo.removeEventListener('pointermove', alMover);
+        lienzo.removeEventListener('pointerup', alSubir);
+        app.controles.enabled = true;
         window.removeEventListener('keydown', teclas);
         clearTimeout(tGuardar);
         calc.destruir();

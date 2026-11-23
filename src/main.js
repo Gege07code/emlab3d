@@ -50,7 +50,7 @@ function construirMenus() {
     ? `<a class="m-item" role="menuitem" href="${href}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</a>`
     : `<button class="m-item${marcado ? ' marcado' : ''}" role="menuitem" data-accion="${accion}">${texto}${atajo ? `<span class="m-atajo">${atajo}</span>` : ''}</button>`;
   const sep = '<div class="m-sep"></div>';
-  const escenas = `<div class="m-tit">Laboratorio libre</div>${item('Electrostática (cargas, distribuciones y Gauss)', { href: '#lab' })}` + GRUPOS.map((g) => {
+  const escenas = `<div class="m-tit">Laboratorio libre</div>${item('Campos E y B (cargas, corrientes, imanes y leyes vivas)', { href: '#lab' })}` + GRUPOS.map((g) => {
     const items = experimentos.filter((e) => e.grupo === g.id);
     return items.length ? `<div class="m-tit">${g.titulo}</div>${items.map((e) => item(e.corto, { href: `#${e.id}` })).join('')}` : '';
   }).join('');
@@ -143,7 +143,7 @@ function ejecutar(accion) {
 // ── Árbol de escenas ─────────────────────────────────────
 function construirArbol() {
   let h = `<a class="a-item" href="#inicio" data-id="inicio" style="padding-left:12px">${ICONOS.inicio}Página de inicio</a>`;
-  h += `<div class="a-tit">1 · Laboratorio libre</div><a class="a-item a-lab" href="#lab" data-id="lab" title="${laboratorio.titulo}">${ICONOS.lab}Electrostática</a>`;
+  h += `<div class="a-tit">1 · Laboratorio libre</div><a class="a-item a-lab" href="#lab" data-id="lab" title="${laboratorio.titulo}">${ICONOS.lab}${laboratorio.corto}</a>`;
   h += `<div class="a-sep"></div><div class="a-tit">2 · Experimentos temáticos</div>`;
   for (const g of GRUPOS) {
     const items = experimentos.filter((e) => e.grupo === g.id);
@@ -188,7 +188,7 @@ function construirInicio() {
           <div class="i-acciones"><a class="boton prim" href="#lab">Abrir el laboratorio libre</a><a class="boton" href="#${experimentos[0].id}">Experimentos temáticos</a><a class="boton" href="#${rutaEj(ejercicios[0])}">Ejercicios de la materia</a></div>
         </div>
         <div class="i-sec"><h2>1 · Laboratorio libre</h2>
-          <table class="tabla"><tbody><tr><td class="t-ico">${ICONOS.lab}</td><td><a href="#lab">Electrostática</a><br><span>Cargas puntuales, líneas y anillos de carga que se arrastran en 3D; sondas de E y V; superficie gaussiana viva (flujo frente a carga encerrada); barra de comandos; deshacer y rehacer; experimento compartible por enlace.</span></td></tr></tbody></table>
+          <table class="tabla"><tbody><tr><td class="t-ico">${ICONOS.lab}</td><td><a href="#lab">Campos E y B</a><br><span>Cargas, líneas, anillos, discos, planos, esferas y cilindros de carga; hilos, espiras, solenoides, imanes y bobinas dibujadas a mano, todo arrastrable en 3D. Sondas, voltímetro, brújulas, plano de corte y equipotenciales 3D. Leyes vivas: Gauss (∯E·dA y ∯B·dA) y Ampère (∮B·dl). Barra de comandos, deshacer y rehacer, experimento compartible por enlace.</span></td></tr></tbody></table>
         </div>
         <div class="i-sec"><h2>2 · Experimentos temáticos (${experimentos.length})</h2>
           <table class="tabla"><thead><tr><th class="t-ico"></th><th>Escena</th><th class="t-tema">Tema del programa</th><th>Ejercicios</th></tr></thead><tbody>${filasEscenas}</tbody></table>

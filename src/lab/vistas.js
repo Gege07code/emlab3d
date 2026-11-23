@@ -6,12 +6,14 @@
 // `grupo` es lo que se arrastra; contexto = { fuentes, campo(x,y,z,out) } para las vistas que miden.
 
 import * as THREE from 'three';
-import { CargaVisual, Flecha, crearEtiqueta } from '../visual/objetos.js';
+import { CargaVisual, Flecha, crearEtiqueta, crearTubo } from '../visual/objetos.js';
 import { PALETA, mapaDivergente, escalaLogSigno } from '../visual/colores.js';
 import { tema, colorNum } from '../nucleo/tema.js';
 import { crearSonda } from '../escenas/comun.js';
 import { MapaPlano } from '../visual/campos.js';
 import { basePerpendicular } from '../fisica/cargas3d.js';
+import { lazosDe } from '../fisica/corrientes3d.js';
+import { TIPOS } from './tipos/indice.js';
 
 const CM = 100;                      // metros → unidades de escena
 const v3 = (p) => new THREE.Vector3(p[0] * CM, p[1] * CM, p[2] * CM);
@@ -122,9 +124,11 @@ function vistaSonda(obj) {
   const grupo = new THREE.Group();
   const cuerpo = crearSonda(0xffffff, 0.2);
   const flecha = new Flecha(0xff7a45, 1.1);
+  const flechaB = new Flecha(0x38bdf8, 1.1);     // B (lo pone la escena cuando llega del Worker)
+  flechaB.visible = false;
   const et = etiquetaNombre(obj.id);
   et.position.set(0.3, 0, 0.35);
-  grupo.add(cuerpo, flecha, et);
+  grupo.add(cuerpo, flecha, flechaB, et);
   const sel = contornoSeleccion(cuerpo);
   const E = [0, 0, 0];
   return {
@@ -140,8 +144,14 @@ function vistaSonda(obj) {
       }
       sel.update();
     },
+    /** Flecha de B: escala logarítmica entre 1 µT y 1 T (1 a 4 cm). */
+    fijarB(B) {
+      const m = Math.hypot(...B);
+      const largo = m > 1e-9 ? 1 + 3 * Math.min(1, Math.max(0, Math.log10(m / 1e-6) / 6)) : 0;
+      flechaB.fijar(null, { x: B[0], y: B[1], z: B[2] }, largo);
+    },
     seleccionar(s) { sel.visible = s; sel.update(); },
-    destruir() { flecha.dispose(); et.element.remove(); cuerpo.traverse((h) => { h.geometry?.dispose(); h.material?.dispose(); }); },
+    destruir() { flecha.dispose(); flechaB.dispose(); et.element.remove(); cuerpo.traverse((h) => { h.geometry?.dispose(); h.material?.dispose(); }); },
   };
 }
 
@@ -393,7 +403,250 @@ function vistaCorte(obj) {
   };
 }
 
+
+// ───────────── A2: circuitos con corriente ─────────────
+const matCobre = () => new THREE.MeshStandardMaterial({ color: colorNum(0xb87333), roughness: 0.35, metalness: 0.6, emissive: colorNum(0xb87333), emissiveIntensity: 0.05 });
+
+/** Conductor dibujado como tubo a lo largo de sus lazos, con conos que muestran el sentido de I. */
+function vistaCircuito(obj, { radio = 0.13, soloIda = false } = {}) {
+  const grupo = new THREE.Group();
+  const mat = matCobre();
+  const matFlecha = new THREE.MeshStandardMaterial({ color: colorNum(0xfbbf24), emissive: colorNum(0xfbbf24), emissiveIntensity: 0.4 });
+  const geoFlecha = new THREE.ConeGeometry(0.22, 0.55, 14);
+  const matRetorno = new THREE.LineDashedMaterial({ color: colorNum(0xb87333), dashSize: 0.6, gapSize: 0.4, transparent: true, opacity: 0.5 });
+  const contenido = new THREE.Group();
+  const et = etiquetaNombre(obj.id);
+  grupo.add(contenido, et);
+  const sel = contornoSeleccion(contenido);
+  let clave = '';
+  return {
+    grupo, extra: [sel],
+    actualizar(o) {
+      const def = TIPOS[o.tipo];
+      const circ = def.circuitos(o);
+      const k = JSON.stringify(circ);
+      if (k !== clave) {
+        clave = k;
+        for (const h of [...contenido.children]) { if (h.geometry && h.geometry !== geoFlecha) h.geometry.dispose(); contenido.remove(h); }
+        const c0 = v3(def.posicion(o));
+        grupo.position.copy(c0);
+        for (const lazo of circ.flatMap(lazosDe)) {
+          const p = lazo.puntos, n = p.length / 3;
+          let pts = [];
+          for (let i = 0; i < n; i++) pts.push(p[i * 3] * CM - c0.x, p[i * 3 + 1] * CM - c0.y, p[i * 3 + 2] * CM - c0.z);
+          if (soloIda) {
+            // hilo: tramo A→B macizo; el retorno lejano, punteado y tenue
+            const ret = new THREE.Line(new THREE.BufferGeometry().setFromPoints([1, 2, 3, 0].map((i) => new THREE.Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]))), matRetorno);
+            ret.computeLineDistances(); ret.raycast = () => {};
+            contenido.add(ret);
+            pts = pts.slice(0, 6);
+            const tubo = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, 1, 16).translate(0, 0.5, 0), mat);
+            const A = new THREE.Vector3(pts[0], pts[1], pts[2]), B = new THREE.Vector3(pts[3], pts[4], pts[5]);
+            tubo.position.copy(A); tubo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); tubo.scale.set(1, A.distanceTo(B), 1);
+            contenido.add(tubo);
+          } else {
+            let cerrado = lazo.cerrado && n > 2;
+            let n2 = n;
+            if (o.tipo === 'solenoide') {
+              // los dos últimos puntos son el retorno lejano: se dibuja punteado y la hélice queda abierta
+              const idx = [n - 3, n - 2, n - 1, 0];
+              const ret = new THREE.Line(new THREE.BufferGeometry().setFromPoints(idx.map((i) => new THREE.Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]))), matRetorno);
+              ret.computeLineDistances(); ret.raycast = () => {};
+              contenido.add(ret);
+              pts = pts.slice(0, (n - 2) * 3); n2 = n - 2; cerrado = false;
+            }
+            if (n2 <= 6) {
+              // poligonales cortas (rectángulos): un cilindro por tramo, así las esquinas quedan rectas
+              for (let i = 0; i < (cerrado ? n2 : n2 - 1); i++) {
+                const j = (i + 1) % n2;
+                const A = new THREE.Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]), B = new THREE.Vector3(pts[j * 3], pts[j * 3 + 1], pts[j * 3 + 2]);
+                const t = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, 1, 12).translate(0, 0.5, 0), mat);
+                t.position.copy(A); t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); t.scale.set(1, A.distanceTo(B), 1);
+                contenido.add(t);
+              }
+            } else contenido.add(crearTubo(pts, radio, mat, { cerrado, segmentos: Math.min(2000, n2 * 3) }));
+          }
+          // conos del sentido de la corriente (también en el imán: es su corriente superficial equivalente)
+          if (o.tipo === 'iman') continue;
+          const m = soloIda ? 2 : pts.length / 3;
+          const marcas = soloIda ? [0.3, 0.7] : [0.12, 0.37, 0.62, 0.87];
+          for (const fr of marcas) {
+            const i = Math.min(m - 2, Math.floor(fr * (m - 1)));
+            const A = new THREE.Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
+            const B = soloIda ? new THREE.Vector3(pts[3], pts[4], pts[5]) : new THREE.Vector3(pts[(i + 1) * 3], pts[(i + 1) * 3 + 1], pts[(i + 1) * 3 + 2]);
+            const dir = B.clone().sub(A).normalize().multiplyScalar(Math.sign(o.props.I || 1));
+            const cono = new THREE.Mesh(geoFlecha, matFlecha);
+            cono.position.copy(soloIda ? A.clone().lerp(new THREE.Vector3(pts[3], pts[4], pts[5]), fr) : A);
+            cono.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+            contenido.add(cono);
+          }
+          if (soloIda) break;
+        }
+      }
+      grupo.position.copy(v3(def.posicion(o)));
+      et.position.set(0.5, 0, 0.6);
+      sel.update();
+    },
+    seleccionar(s) { mat.emissiveIntensity = s ? 0.45 : 0.05; sel.visible = s; sel.update(); },
+    destruir() { contenido.traverse((h) => { if (h.geometry && h.geometry !== geoFlecha) h.geometry.dispose(); }); geoFlecha.dispose(); mat.dispose(); matFlecha.dispose(); matRetorno.dispose(); et.element.remove(); },
+  };
+}
+
+const vistaHilo = (obj) => vistaCircuito(obj, { soloIda: true, radio: 0.16 });
+const vistaEspira = (obj) => vistaCircuito(obj);
+const vistaSolenoide = (obj) => vistaCircuito(obj, { radio: 0.09 });
+const vistaBobina = (obj) => vistaCircuito(obj);
+
+// ───────────── Imán: mitad norte (roja) y mitad sur (azul) ─────────────
+function vistaIman(obj) {
+  const grupo = new THREE.Group();
+  const matN = new THREE.MeshStandardMaterial({ color: colorNum(0xdc2626), roughness: 0.4, metalness: 0.2 });
+  const matS = new THREE.MeshStandardMaterial({ color: colorNum(0x2563eb), roughness: 0.4, metalness: 0.2 });
+  const cuerpo = new THREE.Group();
+  const norte = new THREE.Mesh(undefined, matN), sur = new THREE.Mesh(undefined, matS);
+  const eN = crearEtiqueta('N', ''), eS = crearEtiqueta('S', '');
+  cuerpo.add(norte, sur, eN, eS);
+  const et = etiquetaNombre(obj.id);
+  grupo.add(cuerpo, et);
+  const sel = contornoSeleccion(cuerpo);
+  let clave = '';
+  return {
+    grupo, extra: [sel],
+    actualizar(o) {
+      const R = o.props.R * CM, L = o.props.L * CM, k = `${R}:${L}`;
+      if (k !== clave) {
+        norte.geometry?.dispose(); sur.geometry?.dispose();
+        norte.geometry = new THREE.CylinderGeometry(R, R, L / 2, 40).rotateX(Math.PI / 2).translate(0, 0, L / 4);
+        sur.geometry = new THREE.CylinderGeometry(R, R, L / 2, 40).rotateX(Math.PI / 2).translate(0, 0, -L / 4);
+        eN.position.set(0, 0, L / 2 + 0.5); eS.position.set(0, 0, -L / 2 - 0.5);
+        clave = k;
+      }
+      grupo.position.copy(v3(o.props.c));
+      orientar(cuerpo, o.props.n);
+      et.position.set(0.5, 0, R + 0.6);
+      sel.update();
+    },
+    seleccionar(s) { sel.visible = s; sel.update(); },
+    destruir() { norte.geometry?.dispose(); sur.geometry?.dispose(); matN.dispose(); matS.dispose(); eN.element.remove(); eS.element.remove(); et.element.remove(); },
+  };
+}
+
+// ───────────── Brújulas: agujas que giran con amortiguamiento hasta alinearse con B ─────────────
+function vistaBrujula(obj) {
+  const grupo = new THREE.Group();
+  const matRoja = new THREE.MeshStandardMaterial({ color: colorNum(0xdc2626), roughness: 0.4 });
+  const matGris = new THREE.MeshStandardMaterial({ color: colorNum(0x94a3b8), roughness: 0.4 });
+  const matBase = new THREE.MeshStandardMaterial({ color: colorNum(0x475569), roughness: 0.6, transparent: true, opacity: 0.6 });
+  const agujas = [];
+  const contenedor = new THREE.Group();
+  const manija = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.12, 24).rotateX(Math.PI / 2), matBase);
+  const et = etiquetaNombre(obj.id);
+  grupo.add(contenedor, manija, et);
+  let clave = '', puntos = [];
+  const arriba = new THREE.Vector3(0, 1, 0);
+  return {
+    grupo, extra: [], arrastre: manija,
+    actualizar(o) {
+      const n = Number(o.props.rejilla), t = o.props.tam;
+      const k = `${n}:${t}`;
+      grupo.position.copy(v3(o.props.p));
+      if (k !== clave) {
+        clave = k;
+        for (const a of agujas) { a.traverse((h) => h.geometry?.dispose()); contenedor.remove(a); }
+        agujas.length = 0;
+        const largo = n === 1 ? 1.6 : Math.min(1.6, (t * CM) / n * 0.75);
+        const offs = [];
+        if (n === 1) offs.push([0, 0]);
+        else for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) offs.push([(i / (n - 1) - 0.5) * t, (j / (n - 1) - 0.5) * t]);
+        for (const [dx, dy] of offs) {
+          const g = new THREE.Group();
+          const punta = new THREE.Mesh(new THREE.ConeGeometry(largo * 0.13, largo / 2, 10).translate(0, largo / 4, 0), matRoja);
+          const cola = new THREE.Mesh(new THREE.ConeGeometry(largo * 0.13, largo / 2, 10).rotateZ(Math.PI).translate(0, -largo / 4, 0), matGris);
+          g.add(punta, cola);
+          g.position.set(dx * CM, dy * CM, 0);
+          g.userData.objetivo = new THREE.Quaternion();
+          contenedor.add(g); agujas.push(g);
+        }
+        puntos = offs;
+        manija.visible = true;
+        manija.position.set(0, 0, n === 1 ? -0.3 : 0);
+      }
+      et.position.set(0.5, 0, 0.8);
+    },
+    /** Posiciones (en metros) donde el Worker debe calcular B. */
+    puntosMedicion(o) { return puntos.map(([dx, dy]) => [o.props.p[0] + dx, o.props.p[1] + dy, o.props.p[2]]); },
+    /** Nuevos B: cada aguja tendrá que girar hasta alinearse (en 3D) con su B. */
+    fijarB(lista) {
+      lista.forEach((B, i) => {
+        const a = agujas[i];
+        if (!a) return;
+        const m = Math.hypot(B[0], B[1], B[2]);
+        if (m > 0) a.userData.objetivo.setFromUnitVectors(arriba, new THREE.Vector3(B[0] / m, B[1] / m, B[2] / m));
+      });
+    },
+    /** Giro amortiguado (se llama en cada cuadro). */
+    animar(dt) { const k = 1 - Math.exp(-dt * 5); for (const a of agujas) a.quaternion.slerp(a.userData.objetivo, k); },
+    seleccionar(s) { matBase.opacity = s ? 1 : 0.6; },
+    destruir() { for (const a of agujas) a.traverse((h) => h.geometry?.dispose()); manija.geometry.dispose(); matRoja.dispose(); matGris.dispose(); matBase.dispose(); et.element.remove(); },
+  };
+}
+
+// ───────────── Lazo de Ampère ─────────────
+function vistaAmpere(obj) {
+  const grupo = new THREE.Group();
+  const color = colorNum(0x16a34a);
+  const mat = new THREE.LineBasicMaterial({ color });
+  const linea = new THREE.LineLoop(undefined, mat);
+  linea.raycast = () => {};
+  const matF = new THREE.MeshBasicMaterial({ color });
+  const geoF = new THREE.ConeGeometry(0.2, 0.5, 12);
+  const flechas = [0, 1, 2, 3].map(() => new THREE.Mesh(geoF, matF));
+  const manija = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3 }));
+  const disco = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+  disco.raycast = () => {};
+  const et = crearEtiqueta('', '');
+  grupo.add(linea, disco, ...flechas, manija, et);
+  const desfase = new THREE.Vector3();
+  return {
+    grupo, extra: [], arrastre: manija, desfase,
+    actualizar(o) {
+      const b = basePerpendicular(o.props.n);
+      const u = new THREE.Vector3(...b.u), v = new THREE.Vector3(...b.v);
+      const pts = [];
+      const dir = (s) => {
+        if (o.props.forma === 'rectangulo') {
+          const a = (o.props.a * CM) / 2, bb = (o.props.b * CM) / 2;
+          const esq = [[-a, -bb], [a, -bb], [a, bb], [-a, bb]];
+          const l = Math.min(3, Math.floor(s * 4)), t = s * 4 - l, P = esq[l], Q = esq[(l + 1) % 4];
+          return u.clone().multiplyScalar(P[0] + t * (Q[0] - P[0])).add(v.clone().multiplyScalar(P[1] + t * (Q[1] - P[1])));
+        }
+        const R = o.props.R * CM, ang = 2 * Math.PI * s;
+        return u.clone().multiplyScalar(R * Math.cos(ang)).add(v.clone().multiplyScalar(R * Math.sin(ang)));
+      };
+      for (let i = 0; i < 128; i++) pts.push(dir(i / 128));
+      linea.geometry?.dispose();
+      linea.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      disco.geometry?.dispose();
+      const dg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), ...pts, pts[0]]);
+      dg.setIndex(pts.map((_, i) => [0, i + 1, i + 2]).flat());
+      disco.geometry = dg;
+      flechas.forEach((f, i) => {
+        const s = (i + 0.4) / 4, P = dir(s), Q = dir(s + 0.01);
+        f.position.copy(P); f.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), Q.sub(P).normalize());
+      });
+      grupo.position.copy(v3(o.props.c));
+      desfase.copy(dir(0));
+      manija.position.copy(desfase);
+      et.position.copy(dir(0.25)).add(new THREE.Vector3(0, 0, 0.5));
+    },
+    lectura(t) { et.element.textContent = `${obj.id}: ${t}`; },
+    seleccionar(s) { mat.linewidth = s ? 3 : 1; manija.scale.setScalar(s ? 1.3 : 1); },
+    destruir() { linea.geometry?.dispose(); disco.geometry?.dispose(); geoF.dispose(); matF.dispose(); mat.dispose(); manija.geometry.dispose(); et.element.remove(); },
+  };
+}
+
 export const VISTAS = {
+  hilo: vistaHilo, espira: vistaEspira, solenoide: vistaSolenoide, bobina: vistaBobina, iman: vistaIman, brujula: vistaBrujula, ampere: vistaAmpere,
   carga: vistaCarga, segmento: vistaSegmento, anillo: vistaAnillo, sonda: vistaSonda, gaussiana: vistaGaussiana,
   disco: vistaDisco, plano: vistaPlano, esfera: vistaEsfera, cilindro: vistaCilindro, voltimetro: vistaVoltimetro, corte: vistaCorte,
 };

@@ -37,7 +37,7 @@ ok('Anillo con argumentos por nombre', cerca(doc.obtener(r.id).props.R, 0.03) &&
 r = ejecutarComando(doc, 'Gauss(esfera; q1; 2,5 cm)');
 ok('Gauss centrada en un objeto', vecCerca(doc.obtener(r.id).props.c, [0.01, 0, 0]) && cerca(doc.obtener(r.id).props.tam, 0.025));
 falla('Nombre repetido', () => ejecutarComando(doc, 'q1 = Carga(1; (0; 0; 0))'), 'Ya existe');
-falla('Comando desconocido', () => ejecutarComando(doc, 'Imán(1)'), 'Comando desconocido');
+falla('Comando desconocido', () => ejecutarComando(doc, 'Motor(1)'), 'Comando desconocido');
 falla('Paréntesis sin cerrar', () => ejecutarComando(doc, 'Carga(1; (0; 0; 0)'), 'paréntesis');
 falla('Punto con 2 coordenadas', () => ejecutarComando(doc, 'Sonda((1; 2))'), '3 coordenadas');
 

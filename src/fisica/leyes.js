@@ -156,7 +156,8 @@ function integrarAdaptativo(g, u0, u1, v0, v1, tol, contador, nu = 1, nv = 1) {
  * Φ = ∯ F·n dA con cuadratura adaptativa (ver arriba). `tolRel` es relativa a `escala`
  * (por ejemplo Σ|Q|/ε₀). Devuelve { flujo, evals }.
  */
-export function flujoAdaptativo(campo, sup, { escala = 1, tolRel = 1e-7, maxEvals = 400000 } = {}) {
+export function flujoAdaptativo(campo, sup, { escala = 1, tolRel = 1e-7, maxEvals = 400000, absoluto = false } = {}) {
+  const ab = absoluto ? Math.abs : (x) => x;   // con absoluto: ∯|F·n| dA
   const F = [0, 0, 0];
   const contador = { evals: 0, max: maxEvals };
   const tol = tolRel * escala;
@@ -168,7 +169,7 @@ export function flujoAdaptativo(campo, sup, { escala = 1, tolRel = 1e-7, maxEval
       const st = Math.sqrt(Math.max(0, 1 - u * u));
       const nx = st * Math.cos(ph), ny = st * Math.sin(ph), nz = u;
       campo(sup.c[0] + r * nx, sup.c[1] + r * ny, sup.c[2] + r * nz, F);
-      return (F[0] * nx + F[1] * ny + F[2] * nz) * r * r;
+      return ab(F[0] * nx + F[1] * ny + F[2] * nz) * r * r;
     };
     flujo = integrarAdaptativo(g, -1, 1, 0, 2 * Math.PI, tol, contador, 4, 8);
   } else if (sup.tipo === 'cubo') {
@@ -180,7 +181,7 @@ export function flujoAdaptativo(campo, sup, { escala = 1, tolRel = 1e-7, maxEval
         const g = (s, t) => {
           P[eje] = sup.c[eje] + signo * a; P[e1] = sup.c[e1] + s; P[e2] = sup.c[e2] + t;
           campo(P[0], P[1], P[2], F);
-          return signo * F[eje];
+          return ab(signo * F[eje]);
         };
         flujo += integrarAdaptativo(g, -a, a, -a, a, tol / 6, contador, 2, 2);
       }
