@@ -7,7 +7,7 @@ Fuente: dossier del proyecto (prácticas 1 y 2 y segundo parcial, resueltos en e
 | P1-1 Coulomb, potencial y trabajo | q en el origen, q₀ = 1 nC | W = q₀(V_A − V_B) igual a q₀∫E·dl | ✔ `fisica.test.mjs` |
 | P1-2 Precipitador | R_p = 1 m, R_c = 2,5 mm, E_c = 3×10⁶ V/m | V₀ = E_c R_c ln(R_p/R_c) = **44,9 kV** | en la escena (Simpson) |
 | P1-3 Esfera ρ₀(1 − r²/R²) | ρ₀, R | Q = 8πρ₀R³/15; E y V por regiones; E(R) = 2ρ₀R/(15ε₀) | ✔ Coulomb directo |
-| P1-4 Cilindro ρ = a·r | a, R, V(0) = 0 | E máximo en r = R; V(R) = −aR³/(9ε₀) | ✔ superposición de hilos |
+| P1-4 Cilindro ρ = r/a | a [m⁴/C], R, h, V(0) = 0 | Q = 2πhr³/(3a); E máximo en r = R, igual a R²/(3aε₀); V(R) = −R³/(9aε₀) | ✔ superposición de hilos y `fisica.test.mjs` |
 | P1-5 Dos ondas | E₁₀, E₂₀, φ, sentido | I = (E₁₀² + E₂₀² + 2E₁₀E₂₀ cos φ)/(2μ₀c); en sentidos opuestos I = (E₁₀² − E₂₀²)/(2μ₀c) | en la escena (promedio temporal) |
 | P2-1 Núcleo de 3 columnas | N = 375, i = 2 A, μr = 1300, prof. 15 cm, l_g = 0,5 mm, +5 % | Φ₁ = **11,37 mWb**, Φ₂ = **7,42 mWb**, Φ₃ = **3,95 mWb**; B₁ = 0,842 T, B₂ = 0,330 T, B₃ = 0,293 T | ✔ `circuitos.test.mjs` |
 | P2-2 Electroimán | m = 1360 kg, S = 0,0108 m², a = 17 cm, l₁ = 32 cm, l₂ = 22 cm, h = 9 mm, N = 220, μ1r = 1200, μ2r = 1030 | B = **1,246 T**, NI = **19 029 A·v**, I = **86,5 A** | ✔ `circuitos.test.mjs` |

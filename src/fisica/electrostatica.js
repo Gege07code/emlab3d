@@ -123,19 +123,19 @@ export const distribuciones = {
   },
 
   /**
-   * Práctica 1 – Ej. 4: cilindro infinito de radio R con ρ = a·r (a > 0), referencia V(0) = 0.
-   * Qenc es carga por unidad de longitud [C/m].
+   * Práctica 1 – Ej. 4: cilindro infinito de radio R con ρ = r/a (a > 0, en m⁴/C), referencia V(0) = 0.
+   * Qenc es carga por unidad de longitud [C/m]:  Qenc(r) = 2π r³/(3a)  (por altura h: 2π h r³/(3a)).
    */
   cilindroLineal(a, R) {
-    const lam = (2 * Math.PI * a * R ** 3) / 3;
+    const lam = (2 * Math.PI * R ** 3) / (3 * a);
     return {
       geometria: 'cilindro', R, Qtotal: lam,
-      rho: (r) => (r <= R ? a * r : 0),
-      Qenc: (r) => (r <= R ? (2 * Math.PI * a * r ** 3) / 3 : lam),
-      E: (r) => (r <= R ? (a * r * r) / (3 * EPS0) : (a * R ** 3) / (3 * EPS0 * r)),
+      rho: (r) => (r <= R ? r / a : 0),
+      Qenc: (r) => (r <= R ? (2 * Math.PI * r ** 3) / (3 * a) : lam),
+      E: (r) => (r <= R ? (r * r) / (3 * a * EPS0) : R ** 3 / (3 * a * EPS0 * r)),
       V: (r) => (r <= R
-        ? -(a * r ** 3) / (9 * EPS0)
-        : -(a * R ** 3) / (9 * EPS0) - ((a * R ** 3) / (3 * EPS0)) * Math.log(r / R)),
+        ? -(r ** 3) / (9 * a * EPS0)
+        : -(R ** 3) / (9 * a * EPS0) - (R ** 3 / (3 * a * EPS0)) * Math.log(r / R)),
     };
   },
 

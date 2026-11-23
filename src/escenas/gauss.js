@@ -18,7 +18,7 @@ const LCIL = 9; // semilongitud visual del cilindro [cm]
 const DEF = {
   uniforme: { texto: 'Esfera uniforme', geo: 'esfera' },
   parabolica: { texto: 'Esfera ρ₀(1 − r²/R²)', geo: 'esfera' },
-  cilindro: { texto: 'Cilindro ρ = a·r', geo: 'cilindro' },
+  cilindro: { texto: 'Cilindro ρ = r/a', geo: 'cilindro' },
 };
 
 export default {
@@ -43,7 +43,7 @@ export default {
     const conf = {
       dist: op.distribucion ?? 'parabolica',
       rho0: 1,      // µC/m³
-      a: 20,        // µC/m⁴ (para el cilindro, ρ = a·r)
+      a: 5e4,       // m⁴/C (para el cilindro, ρ = r/a)
       R: 5,         // cm
       r: 3,         // cm (radio gaussiano)
     };
@@ -80,8 +80,8 @@ export default {
         texto: 'Una distribución esférica se extiende de $r=0$ a $r=R$ con $\\rho=\\rho_0\\left(1-\\frac{r^2}{R^2}\\right)$. Calcular: a) la carga total $Q$; b) el campo eléctrico en todo el espacio; c) el potencial eléctrico en todo el espacio.',
       },
       cilindro: {
-        id: 'P1-4', titulo: 'Cilindro infinito con ρ = a·r',
-        texto: 'Un cilindro infinito de radio $R$ con eje en $z$ tiene $\\rho(r)=a\\,r$ ($a>0$). a) Carga en un cilindro de radio $r$ y altura $h$; b) $\\vec E(r)$ en todo el espacio; c) $V(r)$ con referencia $V(0)=0$; d) graficar $|\\vec E(r)|$ y $V(r)$.',
+        id: 'P1-4', titulo: 'Cilindro infinito con ρ = r/a',
+        texto: 'Un cilindro infinito de radio $R$ con eje en $z$ tiene $\\rho(r)=\\dfrac{r}{a}$ ($a>0$). a) Carga en un cilindro de radio $r$ y altura $h$; b) $\\vec E(r)$ en todo el espacio; c) $V(r)$ con referencia $V(0)=0$; d) graficar $|\\vec E(r)|$ y $V(r)$.',
       },
     };
     if (op.ejercicio && ENUN[conf.dist]) panel.enunciado(ENUN[conf.dist]);
@@ -90,7 +90,7 @@ export default {
     sDist.selector({ etiqueta: 'Tipo', opciones: Object.entries(DEF).map(([k, v]) => ({ valor: k, texto: v.texto })),
       valor: conf.dist, desplegable: true, alCambiar: (v) => { conf.dist = v; actualizarControles(); rehacer(true); } });
     const sRho = sDist.deslizador({ etiqueta: 'Densidad ρ₀', min: 0.1, max: 10, valor: conf.rho0, log: true, unidad: 'µC/m³', alCambiar: (v) => { conf.rho0 = v; rehacer(true); } });
-    const sA = sDist.deslizador({ etiqueta: 'Constante a (ρ = a·r)', min: 1, max: 200, valor: conf.a, log: true, unidad: 'µC/m⁴', alCambiar: (v) => { conf.a = v; rehacer(true); } });
+    const sA = sDist.deslizador({ etiqueta: 'Constante a (ρ = r/a)', min: 5e3, max: 1e6, valor: conf.a, log: true, unidad: 'm⁴/C', alCambiar: (v) => { conf.a = v; rehacer(true); } });
     sDist.deslizador({ etiqueta: 'Radio de la distribución R', min: 2, max: 8, paso: 0.1, valor: conf.R, unidad: 'cm', alCambiar: (v) => { conf.R = v; rehacer(true); } });
     const sG = panel.seccion('Superficie gaussiana');
     const sR = sG.deslizador({ etiqueta: 'Radio gaussiano r', min: 0.2, max: 16, paso: 0.05, valor: conf.r, unidad: 'cm', alCambiar: (v) => { conf.r = v; rehacer(false); } });
@@ -125,7 +125,7 @@ export default {
       const R = conf.R * CM;
       if (conf.dist === 'uniforme') return distribuciones.esferaUniforme(conf.rho0 * 1e-6, R);
       if (conf.dist === 'parabolica') return distribuciones.esferaParabolica(conf.rho0 * 1e-6, R);
-      return distribuciones.cilindroLineal(conf.a * 1e-6, R);
+      return distribuciones.cilindroLineal(conf.a, R);
     }
 
     function muestrear() {
@@ -267,10 +267,10 @@ export default {
       const dentro = r <= R;
       const bl = [];
       const cil = DEF[conf.dist].geo === 'cilindro';
-      const rho0 = conf.rho0 * 1e-6, a = conf.a * 1e-6;
+      const rho0 = conf.rho0 * 1e-6, a = conf.a;
       const Ed = cil ? campoCilindroCoulombDirecto(modelo.rho, R, r, 120, 160) : campoEsferaCoulombDirecto(modelo.rho, R, r, 90, 90);
       const datos = cil
-        ? [`a=${tex(a, 3)}\\,\\mathrm{C/m^4}`, `R=${tex(R, 3)}\\,\\mathrm{m}`, `r=${tex(r, 3)}\\,\\mathrm{m}`, `h=${tex(altoCil() * CM, 2)}\\,\\mathrm{m}`]
+        ? [`a=${tex(a, 3)}\\,\\mathrm{m^4/C}`, `R=${tex(R, 3)}\\,\\mathrm{m}`, `r=${tex(r, 3)}\\,\\mathrm{m}`, `h=${tex(altoCil() * CM, 2)}\\,\\mathrm{m}`]
         : [`\\rho_0=${tex(rho0, 3)}\\,\\mathrm{C/m^3}`, `R=${tex(R, 3)}\\,\\mathrm{m}`, `r=${tex(r, 3)}\\,\\mathrm{m}`];
       if (conf.dist === 'uniforme') {
         bl.push({ titulo: 'Carga total', datos, formula: 'Q=\\tfrac{4}{3}\\pi R^3\\rho_0', reemplazo: `Q=\\tfrac{4}{3}\\pi(${tex(R, 3)})^3(${tex(rho0, 3)})`, resultado: `Q=${texSI(modelo.Qtotal, 'C', 4)}` });
@@ -306,21 +306,21 @@ export default {
       } else {
         bl.push({
           titulo: 'a) Carga en un cilindro de radio r y altura h', datos,
-          formula: dentro ? 'Q=\\int_0^r a r\\,(2\\pi r h)\\,dr=\\frac{2\\pi a h\\,r^3}{3}' : 'Q=\\frac{2\\pi a h\\,R^3}{3}',
-          reemplazo: `Q=\\frac{2\\pi(${tex(a, 3)})(${tex(altoCil() * CM, 2)})(${tex(dentro ? r : R, 3)})^3}{3}`,
+          formula: dentro ? 'Q=\\int_0^r \\frac{r}{a}\\,(2\\pi r h)\\,dr=\\frac{2\\pi h\\,r^3}{3a}' : 'Q=\\frac{2\\pi h\\,R^3}{3a}',
+          reemplazo: `Q=\\frac{2\\pi(${tex(altoCil() * CM, 2)})(${tex(dentro ? r : R, 3)})^3}{3(${tex(a, 3)})}`,
           resultado: `Q=${texSI(Qenc, 'C', 4)}`,
         });
         bl.push({
           titulo: `b) Campo eléctrico (${dentro ? 'r < R' : 'r > R'})`,
           texto: 'Gauss en la cara lateral: $E\\,(2\\pi r h)=Q/\\varepsilon_0$ (las tapas no aportan flujo).',
-          formula: dentro ? 'E=\\frac{a\\,r^2}{3\\varepsilon_0}' : 'E=\\frac{a\\,R^3}{3\\varepsilon_0\\,r}',
-          reemplazo: dentro ? `E=\\frac{(${tex(a, 3)})(${tex(r, 3)})^2}{3(8{,}854\\times10^{-12})}` : `E=\\frac{(${tex(a, 3)})(${tex(R, 3)})^3}{3(8{,}854\\times10^{-12})(${tex(r, 3)})}`,
+          formula: dentro ? 'E=\\frac{r^2}{3a\\,\\varepsilon_0}' : 'E=\\frac{R^3}{3a\\,\\varepsilon_0\\,r}',
+          reemplazo: dentro ? `E=\\frac{(${tex(r, 3)})^2}{3(${tex(a, 3)})(8{,}854\\times10^{-12})}` : `E=\\frac{(${tex(R, 3)})^3}{3(${tex(a, 3)})(8{,}854\\times10^{-12})(${tex(r, 3)})}`,
           resultado: `E(r)=${texSI(Er, 'V/m', 4)}`,
           verif: { etiqueta: 'Verificación: superposición de 19 200 hilos de carga', sim: Ed, teo: Er, unidad: 'V/m', tolerancia: 1.5 },
         });
         bl.push({
           titulo: 'c) Potencial con V(0) = 0',
-          formula: dentro ? 'V=-\\int_0^r E\\,dr=-\\frac{a\\,r^3}{9\\varepsilon_0}' : 'V=-\\frac{aR^3}{9\\varepsilon_0}-\\frac{aR^3}{3\\varepsilon_0}\\ln\\frac{r}{R}',
+          formula: dentro ? 'V=-\\int_0^r E\\,dr=-\\frac{r^3}{9a\\,\\varepsilon_0}' : 'V=-\\frac{R^3}{9a\\,\\varepsilon_0}-\\frac{R^3}{3a\\,\\varepsilon_0}\\ln\\frac{r}{R}',
           resultado: `V(r)=${texSI(modelo.V(r), 'V', 4)}`,
         });
       }
@@ -376,33 +376,32 @@ export default {
       },
     ] : null;
 
-    // ── Ejercicio guiado P1-4 (cilindro con ρ = a·r) ──
+    // ── Ejercicio guiado P1-4 (cilindro con ρ = r/a) ──
     const vistaC = [[15, -24, 13], [0, 0, 0]];
-    const aSI = () => conf.a * 1e-6;
     const pasosCil = op.ejercicio === 'P1-4' ? [
       {
         titulo: 'El problema',
-        texto: () => `Un cilindro infinito de radio $R=${tex(conf.R, 3)}$ cm tiene densidad $\\rho=a\\,r$ con $a=${tex(conf.a, 3)}\\ \\mu\\mathrm{C/m^4}$: es nula en el eje y máxima en la superficie (la nube de puntos es más densa hacia el borde). La superficie gaussiana es un cilindro coaxial de radio $r$ y altura $h$.`,
+        texto: () => `Un cilindro infinito de radio $R=${tex(conf.R, 3)}$ cm tiene densidad $\\rho=r/a$ con $a=${tex(conf.a, 3)}\\ \\mathrm{m^4/C}$: es nula en el eje y máxima en la superficie (la nube de puntos es más densa hacia el borde). La superficie gaussiana es un cilindro coaxial de radio $r$ y altura $h$.`,
         camara: vistaC, alEntrar: () => irRadio(conf.R * 0.6),
       },
       {
         titulo: 'a) Carga dentro de un cilindro de radio r',
-        texto: () => `Con capas cilíndricas $dV=2\\pi r'h\\,dr'$: $$Q=\\int_0^r a\\,r'\\,2\\pi r'h\\,dr'=\\frac{2\\pi a h r^3}{3}$$ La carga crece como $r^3$: los puntos iluminados son los que encierra la superficie gaussiana.`,
+        texto: () => `Con capas cilíndricas $dV=2\\pi r'h\\,dr'$: $$Q=\\int_0^r \\frac{r'}{a}\\,2\\pi r'h\\,dr'=\\frac{2\\pi h r^3}{3a}$$ La carga crece como $r^3$: los puntos iluminados son los que encierra la superficie gaussiana.`,
         camara: [[12, -19, 10], [0, 0, 0]], alEntrar: () => irRadio(conf.R / 2),
       },
       {
         titulo: 'b) Campo dentro (r < R)',
-        texto: () => `Las tapas no aportan flujo ($\\vec E$ es radial); solo la cara lateral: $$E\\,(2\\pi r h)=\\frac{2\\pi a h r^3}{3\\varepsilon_0}\\;\\Rightarrow\\;E=\\frac{a\\,r^2}{3\\varepsilon_0}$$ En $r=R/2$: $E=${texSI(modelo.E(cm(conf.R / 2)), 'V/m', 4)}$.`,
+        texto: () => `Las tapas no aportan flujo ($\\vec E$ es radial); solo la cara lateral: $$E\\,(2\\pi r h)=\\frac{2\\pi h r^3}{3a\\,\\varepsilon_0}\\;\\Rightarrow\\;E=\\frac{r^2}{3a\\,\\varepsilon_0}$$ En $r=R/2$: $E=${texSI(modelo.E(cm(conf.R / 2)), 'V/m', 4)}$.`,
         camara: [[12, -19, 10], [0, 0, 0]], alEntrar: () => irRadio(conf.R / 2),
       },
       {
         titulo: 'b) Campo fuera (r > R) y máximo',
-        texto: () => `Fuera, la carga encerrada es la de todo el cilindro: $$E=\\frac{a R^3}{3\\varepsilon_0\\,r}$$ Decae como $1/r$, como el de un hilo. El máximo está en la superficie: $E(R)=\\frac{aR^2}{3\\varepsilon_0}=${texSI(modelo.E(cm(conf.R)), 'V/m', 4)}$.`,
+        texto: () => `Fuera, la carga encerrada es la de todo el cilindro: $$E=\\frac{R^3}{3a\\,\\varepsilon_0\\,r}$$ Decae como $1/r$, como el de un hilo. El máximo está en la superficie: $E(R)=\\frac{R^2}{3a\\,\\varepsilon_0}=${texSI(modelo.E(cm(conf.R)), 'V/m', 4)}$.`,
         camara: [[20, -30, 15], [0, 0, 0]], alEntrar: () => irRadio(conf.R * 1.8),
       },
       {
         titulo: 'c) Potencial con V(0) = 0',
-        texto: () => `En un cilindro infinito $V$ no tiende a cero en el infinito, por eso la referencia es el eje: $$V(r)=-\\int_0^r E\\,dr=-\\frac{a\\,r^3}{9\\varepsilon_0}\\;\\Rightarrow\\;V(R)=-\\frac{aR^3}{9\\varepsilon_0}=${texSI(modelo.V(cm(conf.R)), 'V', 4)}$$ Fuera: $V=V(R)-\\frac{aR^3}{3\\varepsilon_0}\\ln\\frac{r}{R}$. Las curvas están en la pestaña Gráficas.`,
+        texto: () => `En un cilindro infinito $V$ no tiende a cero en el infinito, por eso la referencia es el eje: $$V(r)=-\\int_0^r E\\,dr=-\\frac{r^3}{9a\\,\\varepsilon_0}\\;\\Rightarrow\\;V(R)=-\\frac{R^3}{9a\\,\\varepsilon_0}=${texSI(modelo.V(cm(conf.R)), 'V', 4)}$$ Fuera: $V=V(R)-\\frac{R^3}{3a\\,\\varepsilon_0}\\ln\\frac{r}{R}$. Las curvas están en la pestaña Gráficas.`,
         camara: vistaC, alEntrar: () => { irRadio(conf.R); ctx.panel.mostrarHoja('graficas'); },
       },
       {
@@ -411,7 +410,6 @@ export default {
         camara: vistaC, alEntrar: () => { irRadio(conf.R * 1.3); ctx.panel.mostrarHoja('cuaderno'); },
       },
     ] : null;
-    void aSI;
 
     return {
       pasos: pasos ?? pasosCil,

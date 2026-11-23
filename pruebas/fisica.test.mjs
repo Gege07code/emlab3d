@@ -4,7 +4,7 @@
 import { potencial, trabajoNumerico, potencialNumerico, distribuciones, campoEsferaCoulombDirecto, campoCilindroCoulombDirecto } from '../src/fisica/electrostatica.js';
 import { crearConductor, campoB, flujoPorCirculacion, puntosEspira, puntosSolenoide, puntosRecta, analitico, unirConductores } from '../src/fisica/magnetostatica.js';
 import { pasoBoris } from '../src/fisica/integradores.js';
-import { QE, ME } from '../src/fisica/constantes.js';
+import { QE, ME, EPS0 } from '../src/fisica/constantes.js';
 
 let fallas = 0;
 function verificar(nombre, sim, teo, tolPct) {
@@ -50,8 +50,28 @@ verificar('Dipolo, mediatriz: |V_num|/Σ|Vᵢ| ≈ 0', 1 + Math.abs(potencialNum
 // Gauss frente a Coulomb directo
 const d = distribuciones.esferaParabolica(1e-6, 0.1);
 for (const r of [0.05, 0.2]) verificar(`Esfera P1-3, r = ${r} m`, campoEsferaCoulombDirecto(d.rho, d.R, r, 80, 80), d.E(r), 0.2);
-const cil = distribuciones.cilindroLineal(1e-4, 0.1);
+// P1-4: ρ = r/a (a en m⁴/C). Valores de VERIFICACION.md: Q = 2πh r³/(3a), E(R) = R²/(3aε₀), V(R) = −R³/(9aε₀)
+const aCil = 1e4, RCil = 0.1, hCil = 0.5;
+const cil = distribuciones.cilindroLineal(aCil, RCil);
 for (const r of [0.05, 0.3]) verificar(`Cilindro P1-4, r = ${r} m`, campoCilindroCoulombDirecto(cil.rho, cil.R, r), cil.E(r), 0.2);
+{
+  // carga en un cilindro de radio r y altura h, integrando ρ dV numéricamente (punto medio, 4000 capas)
+  const r = 0.07, n = 4000;
+  let Q = 0;
+  for (let i = 0; i < n; i++) { const rr = ((i + 0.5) / n) * r; Q += cil.rho(rr) * 2 * Math.PI * rr * hCil * (r / n); }
+  verificar('P1-4: Q = 2πh r³/(3a) (integral numérica de ρ dV)', Q, (2 * Math.PI * hCil * r ** 3) / (3 * aCil), 1e-3);
+  verificar('P1-4: Qenc·h coincide con 2πh r³/(3a)', cil.Qenc(r) * hCil, (2 * Math.PI * hCil * r ** 3) / (3 * aCil), 1e-9);
+  // E máximo en r = R
+  let rMax = 0, eMax = 0;
+  for (let i = 1; i <= 3000; i++) { const rr = (i / 3000) * 3 * RCil; if (cil.E(rr) > eMax) { eMax = cil.E(rr); rMax = rr; } }
+  verificar('P1-4: E máximo en r = R', rMax, RCil, 0.1);
+  verificar('P1-4: E(R) = R²/(3aε₀)', cil.E(RCil), RCil ** 2 / (3 * aCil * EPS0), 1e-9);
+  // V(R) = −∫₀ᴿ E dr por trapecios (método independiente de la fórmula cerrada)
+  let V = 0; const m = 20000;
+  for (let i = 0; i < m; i++) { const r1 = (i / m) * RCil, r2 = ((i + 1) / m) * RCil; V -= 0.5 * (cil.E(r1) + cil.E(r2)) * (r2 - r1); }
+  verificar('P1-4: V(R) = −R³/(9aε₀) (−∫E dr numérico)', V, -(RCil ** 3) / (9 * aCil * EPS0), 1e-4);
+  verificar('P1-4: fórmula V(R) del modelo', cil.V(RCil), -(RCil ** 3) / (9 * aCil * EPS0), 1e-9);
+}
 verificar('Continuidad de V en r = R (esfera)', d.V(0.1 - 1e-9), d.V(0.1 + 1e-9), 1e-5);
 
 // Boris: radio de giro de un electrón

@@ -28,7 +28,7 @@ export const EJERCICIOS = [
   { id: 'P1-1', escena: 'electrostatica', titulo: 'Práctica 1 · Ej. 1: de Maxwell a Coulomb, potencial y trabajo' },
   { id: 'P1-2', escena: 'precipitador', titulo: 'Práctica 1 · Ej. 2: precipitador electrostático' },
   { id: 'P1-3', escena: 'gauss', titulo: 'Práctica 1 · Ej. 3: esfera con ρ = ρ₀(1 − r²/R²)', opciones: { distribucion: 'parabolica' } },
-  { id: 'P1-4', escena: 'gauss', titulo: 'Práctica 1 · Ej. 4: cilindro con ρ = a·r', opciones: { distribucion: 'cilindro' } },
+  { id: 'P1-4', escena: 'gauss', titulo: 'Práctica 1 · Ej. 4: cilindro con ρ = r/a', opciones: { distribucion: 'cilindro' } },
   { id: 'P1-5', escena: 'ondas', titulo: 'Práctica 1 · Ej. 5: superposición de ondas y Poynting' },
   { id: 'P2-1', escena: 'circuitos', titulo: 'Práctica 2 · Ej. 1: núcleo de tres columnas', opciones: { modelo: 'nucleo' } },
   { id: 'P2-2', escena: 'circuitos', titulo: 'Práctica 2 · Ej. 2: electroimán de herradura', opciones: { modelo: 'electroiman' } },
