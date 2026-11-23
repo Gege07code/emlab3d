@@ -177,6 +177,11 @@ const campo = (x, y, z, o) => campoFuentes(fuentes, x, y, z, o);
   const ani = { tipo: 'anillo', c: [0.01, 0.005, 0.0], n: [0.3, 0.2, 1], R: 0.035, lambda: 1e-9 }, cubo = { tipo: 'cubo', c: [0, 0, 0], lado: 0.06 };
   const muestras = discretizar(ani, 1000000);
   const frac = muestras.filter((x) => Math.max(...x.p.map(Math.abs)) < 0.03).length / muestras.length;
+  // placa del capacitor que atraviesa un cubo: Q_enc = σ·(lado)² exacta (recorte del rectángulo)
+  const placa = { tipo: 'plano', sigma: 300e-9, a: 0.12, b: 0.12, c: [0, 0, 0.02], n: [0, 0, 1] }, cuboP = { tipo: 'cubo', c: [0.02, 0.02, 0.02], lado: 0.04 };
+  verificar('Placa que atraviesa un cubo: Q_enc = σ·lado² (recorte exacto)', cargaEncerrada([placa], cuboP), 300e-9 * 0.04 * 0.04, 1e-10);
+  const gP = leyDeGaussAdaptativa((x, y, z, o) => campoFuentes([placa], x, y, z, o), [placa], cuboP);
+  verificar('Gauss con la placa del capacitor cortada por el cubo', gP.flujo, gP.teorico, 0.01);
   verificar('Anillo dentro de un cubo: arcos exactos vs 10⁶ puntos', cargaEncerrada([ani], cubo) / cargaFuente(ani), frac, 1e-3);
 }
 

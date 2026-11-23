@@ -4,7 +4,7 @@ import { vecCm, largo, P_POS, suma } from './comun.js';
 export default {
   tipo: 'gaussiana', prefijo: 'G', nombre: 'Superficie gaussiana', comando: 'Gauss', ley: true,
   props: [
-    { clave: 'forma', etiqueta: 'Forma', opciones: [{ valor: 'esfera', texto: 'Esfera' }, { valor: 'cubo', texto: 'Cubo' }] },
+    { clave: 'forma', etiqueta: 'Forma', clase: 'forma', opciones: [{ valor: 'esfera', texto: 'Esfera' }, { valor: 'cubo', texto: 'Cubo' }] },
     { clave: 'tam', etiqueta: 'Radio (esfera) o lado (cubo)', unidad: 'cm', factor: 0.01, min: 0.5, max: 30, paso: 0.1 },
     P_POS('c', 'Centro'),
   ],

@@ -533,3 +533,16 @@ body.presentacion .lab-barras { display: none; }
   .lab-b { padding: 0 6px; font-size: 12px; }
   .lab-cmd label { display: none; }
 }
+.lab-menu { position: relative; }
+.lab-lista-m { position: absolute; left: 0; top: 30px; z-index: 30; min-width: 250px; padding: 4px; background: var(--sup); border: 1px solid var(--borde-2); border-radius: var(--r); box-shadow: var(--sombra); display: flex; flex-direction: column; }
+.lab-lista-m[hidden] { display: none; }
+.lab-mi { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 8px; border: 0; background: none; color: var(--tinta); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; border-radius: var(--r); }
+.lab-mi span { color: var(--tinta-3); font-size: 11.5px; }
+.lab-mi:hover { background: var(--acento-suave); }
+.lab-sug { pointer-events: auto; background: var(--sup); border: 1px solid var(--borde-2); border-radius: var(--r); box-shadow: var(--sombra); font-size: 12.5px; overflow: hidden; }
+.lab-sug[hidden] { display: none; }
+.lab-firma { padding: 5px 10px; color: var(--tinta-2); border-bottom: 1px solid var(--borde); }
+.lab-firma code, .lab-op code { font: 12px var(--mono); color: var(--tinta); }
+.lab-op { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; cursor: pointer; }
+.lab-op span { color: var(--tinta-3); font-size: 11.5px; }
+.lab-op.sel, .lab-op:hover { background: var(--acento-suave); }

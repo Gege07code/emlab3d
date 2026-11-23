@@ -8,5 +8,11 @@ import segmento from './segmento.js';
 import anillo from './anillo.js';
 import sonda from './sonda.js';
 import gaussiana from './gaussiana.js';
+import disco from './disco.js';
+import plano from './plano.js';
+import esfera from './esfera.js';
+import cilindro from './cilindro.js';
+import voltimetro from './voltimetro.js';
+import corte from './corte.js';
 
-export const TIPOS = Object.fromEntries([carga, segmento, anillo, sonda, gaussiana].map((t) => [t.tipo, t]));
+export const TIPOS = Object.fromEntries([carga, segmento, anillo, disco, plano, esfera, cilindro, sonda, voltimetro, gaussiana, corte].map((t) => [t.tipo, t]));

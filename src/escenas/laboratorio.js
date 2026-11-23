@@ -13,7 +13,7 @@
 
 import { Documento } from '../lab/documento.js';
 import { TIPOS } from '../lab/tipos/indice.js';
-import { VISTAS } from '../lab/vistas.js';
+import { VISTAS, EJES_CORTE, RES_CORTE } from '../lab/vistas.js';
 import { crearListaObjetos, crearEditor, crearBarras } from '../lab/interfaz.js';
 import { EJEMPLOS } from '../lab/ejemplos.js';
 import { aCodigo, desdeCodigo, aTexto, desdeTexto } from '../lab/serializar.js';
@@ -22,7 +22,9 @@ import { campoFuentes, potencialFuentes, cargaFuente } from '../fisica/cargas3d.
 import { dentro } from '../fisica/leyes.js';
 import { EPS0 } from '../fisica/constantes.js';
 import { LineasCampo } from '../visual/campos.js';
-import { escalaLog } from '../visual/colores.js';
+import * as THREE from 'three';
+import { escalaLog, escalaLogSigno, mapaCalor, mapaDivergente } from '../visual/colores.js';
+import { marcasLog, marcasLogSigno } from '../nucleo/barracolor.js';
 import { rampaE } from './comun.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 import { descargarTexto } from '../nucleo/grafica.js';
@@ -62,7 +64,7 @@ export default {
 
     const doc = new Documento();
     const calc = new Calculador();
-    const conf = { lineas: true, densidad: 6, nombres: true };
+    const conf = { lineas: true, densidad: 6, nombres: true, equipot: false };
     let seleccion = null;
     let gaussRes = new Map();         // id → { flujo, qenc, teorico } (llega del Worker)
 
@@ -81,6 +83,8 @@ export default {
     sVis.interruptor({ etiqueta: 'Líneas de campo E', valor: conf.lineas, alCambiar: (v) => { conf.lineas = v; lineas.visible = v; if (v) pedirLineas(); } });
     sVis.deslizador({ etiqueta: 'Líneas por nC (regla de Faraday)', min: 2, max: 14, paso: 1, valor: conf.densidad, alCambiar: (v) => { conf.densidad = v; pedirLineas(); } });
     sVis.interruptor({ etiqueta: 'Nombres de los objetos', valor: conf.nombres, alCambiar: (v) => { conf.nombres = v; sincronizar(); } });
+    sVis.interruptor({ etiqueta: 'Superficies equipotenciales 3D', valor: conf.equipot, alCambiar: (v) => { conf.equipot = v; grupoEquipot.visible = v; if (v) pedirEquipot(); } });
+    const notaEquipot = sVis.nota('');
     panel.seccion('Modelo', { abierta: false }).nota('Cargas fijas en el vacío, con fórmulas cerradas exactas: Coulomb para las cargas puntuales, integración analítica para el segmento e integrales elípticas para el anillo. No hay conductores: sus cargas no se redistribuyen. Las líneas de campo siguen la regla de Faraday: su número es proporcional a la carga de cada fuente.');
     const cuaderno = panel.seccion('Cálculo (cuaderno)').cuaderno();
 
@@ -93,7 +97,19 @@ export default {
       const v = VISTAS[o.tipo](o);
       v.tipo = o.tipo;
       raiz.add(v.grupo, ...(v.extra ?? []));
-      ctx.interaccion.agregar(v.arrastre ?? v.grupo, {
+      for (const punta of v.puntas ?? []) {
+        ctx.interaccion.agregar(punta.obj, {
+          plano: (e) => (e.shiftKey ? 'vertical' : 'xy'),
+          alIniciar: () => { seleccionar(o.id); doc.iniciarGrupo(`Mover ${o.id}.${punta.clave}`); },
+          alArrastrar: (p) => {
+            const lim = 0.25;
+            doc.modificar(o.id, redondearPosiciones({ [punta.clave]: [p.x / CM, p.y / CM, p.z / CM].map((x) => Math.max(-lim, Math.min(lim, x))) }));
+          },
+          alSoltar: () => doc.cerrarGrupo(),
+          alClic: () => seleccionar(o.id),
+        });
+      }
+      if (!v.puntas) ctx.interaccion.agregar(v.arrastre ?? v.grupo, {
         plano: (e) => (e.shiftKey ? 'vertical' : 'xy'),
         alIniciar: () => { seleccionar(o.id); doc.iniciarGrupo(`Mover ${o.id}`); },
         alArrastrar: (p) => {
@@ -115,6 +131,7 @@ export default {
     function quitarVista(id) {
       const v = vistas.get(id);
       ctx.interaccion.quitar(v.arrastre ?? v.grupo);
+      for (const punta of v.puntas ?? []) ctx.interaccion.quitar(punta.obj);
       raiz.remove(v.grupo, ...(v.extra ?? []));
       v.destruir();
       vistas.delete(id);
@@ -140,6 +157,7 @@ export default {
       lista.seleccionar(seleccion);
       editor.mostrar(seleccion);
       actualizarMediciones();
+      if (escalasCorte?.size) mostrarBarra();
     }
     ctx.interaccion.alClicVacio = () => seleccionar(null);
 
@@ -171,6 +189,71 @@ export default {
         lineas.fijar(l, (m) => rampaE(escalaLog(m, 3e2, 3e5)), { cada: 2.4, tamPunta: 1.1 });
       });
 
+    // mapas de los planos de corte: se normalizan con la misma escala que la barra de colores
+    let escalasCorte = new Map();
+    const pedirMapas = enSerie('mapas', 'mapas',
+      () => ({
+        fuentes: doc.fuentes(),
+        cortes: doc.objetos.filter((o) => o.tipo === 'corte' && o.visible).map((o) => {
+          const [eu, ev] = EJES_CORTE[o.props.plano];
+          return { id: o.id, c: o.props.c, eu, ev, tam: o.props.tam, res: RES_CORTE, magnitud: o.props.magnitud };
+        }),
+      }),
+      (r) => {
+        escalasCorte = new Map();
+        for (const m of r) {
+          const v = vistas.get(m.id), o = doc.obtener(m.id);
+          if (!v || !o) continue;
+          const vals = m.valores;
+          const orden = Array.from(vals, Math.abs).sort((a, b) => a - b);
+          const vmax = orden[Math.floor(orden.length * 0.98)] || 1;      // sin los picos junto a las cargas
+          const norm = new Float32Array(vals.length);
+          if (o.props.magnitud === 'V') for (let i = 0; i < vals.length; i++) norm[i] = escalaLogSigno(vals[i], vmax * 1e-3, vmax);
+          else for (let i = 0; i < vals.length; i++) norm[i] = escalaLog(vals[i], vmax * 1e-3, vmax);
+          v.fijarDatos(norm);
+          escalasCorte.set(m.id, { vmax, magnitud: o.props.magnitud, plano: o.props.plano });
+        }
+        mostrarBarra();
+      });
+
+    /** Barra de colores del plano de corte seleccionado (o del primero). */
+    function mostrarBarra() {
+      const ids = [...escalasCorte.keys()];
+      const id = ids.includes(seleccion) ? seleccion : ids[0];
+      const e = id && escalasCorte.get(id);
+      if (!e) { hud.barraColor(null); return; }
+      hud.barraColor(e.magnitud === 'V'
+        ? { titulo: `Potencial V (${id}, plano ${e.plano})`, mapa: (t) => mapaDivergente(2 * t - 1), marcas: marcasLogSigno(e.vmax * 1e-3, e.vmax, 'V') }
+        : { titulo: `Campo |E| (${id}, plano ${e.plano})`, mapa: (t) => mapaCalor(t), marcas: marcasLog(e.vmax * 1e-3, e.vmax, 'V/m') });
+    }
+
+    // superficies equipotenciales en una caja que contiene a todos los objetos
+    const grupoEquipot = new THREE.Group();
+    grupoEquipot.visible = conf.equipot;
+    raiz.add(grupoEquipot);
+    const pedirEquipot = enSerie('equipot', 'equipotenciales',
+      () => {
+        let m = 0.06;
+        for (const o of doc.objetos) if (o.visible) m = Math.max(m, ...TIPOS[o.tipo].posicion(o).map(Math.abs));
+        return { fuentes: doc.fuentes(), centro: [0, 0, 0], semilado: Math.min(0.2, m + 0.05), n: 40 };
+      },
+      (r) => {
+        for (const h of [...grupoEquipot.children]) { h.geometry.dispose(); h.material.dispose(); grupoEquipot.remove(h); }
+        if (!conf.equipot) return;
+        const vmax = Math.max(...Array.from(r.niveles, Math.abs), 1e-30);
+        r.niveles.forEach((nivel, l) => {
+          const a = r.cortes[l], b = r.cortes[l + 1];
+          if (b - a < 3) return;
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(r.posiciones.slice(a * 3, b * 3).map((x) => x * CM), 3));
+          geo.computeVertexNormals();
+          const c = mapaDivergente(escalaLogSigno(nivel, vmax * 0.05, vmax));
+          const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(c[0], c[1], c[2]), transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, roughness: 0.6 });
+          grupoEquipot.add(new THREE.Mesh(geo, mat));
+        });
+        notaEquipot.innerHTML = `Superficies de V = ${Array.from(r.niveles, (v) => fmtSI(v, 'V', 2)).join(' · ')} (rojo: V &gt; 0; azul: V &lt; 0), calculadas con <i>marching tetrahedra</i> sobre una rejilla de 40³ puntos.`;
+      });
+
     const pedirGauss = enSerie('gauss', 'gauss',
       () => ({
         fuentes: doc.fuentes(), res: 96,
@@ -180,19 +263,20 @@ export default {
 
     // ── Mediciones y cuaderno ──
     const E = [0, 0, 0];
-    function medirSonda(o, fuentes) {
-      const [x, y, z] = o.props.p;
-      campoFuentes(fuentes, x, y, z, E);
-      const V = potencialFuentes(fuentes, x, y, z);
-      // verificación independiente: E = −∇V por diferencias centradas del potencial
-      const h = 1e-5;
-      const g = [0, 1, 2].map((k) => {
-        const a = [x, y, z], b = [x, y, z];
-        a[k] += h; b[k] -= h;
-        return -(potencialFuentes(fuentes, ...a) - potencialFuentes(fuentes, ...b)) / (2 * h);
+    // resultados del Worker (sondas, voltímetros); se muestran cuando llegan
+    let medidas = { sondas: new Map(), voltimetros: new Map() };
+    const pedirMedidas = enSerie('medir', 'medir',
+      () => ({
+        fuentes: doc.fuentes(),
+        sondas: doc.objetos.filter((o) => o.tipo === 'sonda' && o.visible).map((o) => ({ id: o.id, p: o.props.p })),
+        voltimetros: doc.objetos.filter((o) => o.tipo === 'voltimetro' && o.visible).map((o) => ({ id: o.id, a: o.props.a, b: o.props.b })),
+        superficies: doc.objetos.filter((o) => o.tipo === 'gaussiana' && o.visible && vistas.get(o.id)).map((o) => ({ id: o.id, ...vistas.get(o.id).muestras() })),
+      }),
+      (r) => {
+        medidas = { sondas: new Map(r.sondas.map((x) => [x.id, x])), voltimetros: new Map(r.voltimetros.map((x) => [x.id, x])) };
+        for (const sup of r.superficies) vistas.get(sup.id)?.colorear(sup.valores);
+        actualizarMediciones();
       });
-      return { E: [...E], mag: Math.hypot(...E), V, gradMag: Math.hypot(...g) };
-    }
 
     function actualizarMediciones() {
       const fuentes = doc.fuentes();
@@ -202,7 +286,8 @@ export default {
       let h = '';
       const bloques = [];
       for (const o of sondas) {
-        const m = medirSonda(o, fuentes);
+        const m = medidas.sondas.get(o.id);
+        if (!m) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
         h += `<div class="lab-med"><b>${o.id}</b><span>|E| = ${fmtSI(m.mag, 'V/m', 4)}</span><span>V = ${fmtSI(m.V, 'V', 4)}</span>
           <span class="lab-med-sub">E = (${m.E.map((v) => fmt(v, 3)).join('; ')}) V/m</span></div>`;
         bloques.push({
@@ -245,7 +330,7 @@ export default {
           <span class="lab-med-sub">Q<sub>enc</sub>/ε₀ = ${fmtSI(r.teorico, 'V·m', 4)}</span></div>`;
         bloques.push({
           titulo: `Ley de Gauss en ${o.id} (${o.props.forma})`,
-          texto: `Carga encerrada calculada por <b>geometría</b> (qué parte de cada fuente queda dentro)${adentro.length ? `; cargas puntuales dentro: ${adentro.join(', ')}` : ''}. El flujo se integra <b>numéricamente</b> sobre la superficie con el campo de todas las fuentes, también las de afuera, con una cuadratura adaptativa que concentra los puntos donde una línea o un anillo de carga atraviesa la superficie.`,
+          texto: `Carga encerrada calculada por <b>geometría</b> (qué parte de cada fuente queda dentro)${adentro.length ? `; cargas puntuales dentro: ${adentro.join(', ')}` : ''}. El flujo se integra <b>numéricamente</b> sobre la superficie con el campo de todas las fuentes, también las de afuera, con una cuadratura adaptativa que concentra los puntos donde una línea o un anillo de carga atraviesa la superficie.${r?.cruzaLamina ? ' <b>Una lámina cargada atraviesa la superficie:</b> ahí E·n salta en σ/ε₀ y la cuadratura converge más lento (tolerancia 0,5 %).' : ''}`,
           datos: [`Q_{enc}=${texSI(r.qenc, 'C', 4)}`, `\\varepsilon_0=8{,}854\\times10^{-12}\\,\\mathrm{F/m}`],
           formula: '\\oint_S \\vec E\\cdot d\\vec A=\\dfrac{Q_{enc}}{\\varepsilon_0}',
           reemplazo: `\\dfrac{Q_{enc}}{\\varepsilon_0}=\\dfrac{${tex(r.qenc, 4)}}{8{,}854\\times10^{-12}}=${texSI(r.teorico, '\\mathrm{V\\cdot m}', 4)}`,
@@ -253,17 +338,35 @@ export default {
           ...(enBorde.length ? { texto: `<b>${enBorde.join(', ')} toca la superficie sin atravesarla</b> (una carga sobre ella o una línea tangente). Ahí el campo es infinito y la ley de Gauss no se puede comprobar: no está definido si esa carga está dentro o fuera. Mueve el objeto o la superficie.` } : {}),
           verif: enBorde.length ? undefined : {
             etiqueta: `Verificación: flujo por cuadratura adaptativa de Gauss–Legendre (${fmt(r.evals, 3)} evaluaciones) frente a Q_enc/ε₀`,
-            sim: r.flujo, teo: r.teorico, unidad: 'V·m', tolerancia: 0.01,
+            sim: r.flujo, teo: r.teorico, unidad: 'V·m', tolerancia: r.cruzaLamina ? 0.5 : 0.01,
             escala: sumaQ / EPS0, escalaNombre: 'Σ|Q|/ε₀',
           },
         });
       }
-      if (!h) h = '<p class="lab-vacio">Agrega una sonda o una superficie gaussiana para medir.</p>';
+      for (const o of doc.objetos.filter((x) => x.tipo === 'voltimetro' && x.visible)) {
+        const A = o.props.a, B = o.props.b;
+        const mv = medidas.voltimetros.get(o.id);
+        if (!mv) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
+        const { Vab, VabInt } = mv, dl = [0, 1, 2].map((k) => A[k] - B[k]);
+        vistas.get(o.id)?.lectura?.(`V_AB = ${fmtSI(Vab, 'V', 4)}`);
+        h += `<div class="lab-med"><b>${o.id}</b><span>V<sub>AB</sub> = ${fmtSI(Vab, 'V', 4)}</span><span>|AB| = ${fmt(Math.hypot(...dl) * 100, 3)} cm</span>
+          <span class="lab-med-sub">−∫E·dl de B a A = ${fmtSI(VabInt, 'V', 4)}</span></div>`;
+        bloques.push({
+          titulo: `Voltímetro ${o.id}: diferencia de potencial`,
+          texto: 'El campo electrostático es conservativo: la diferencia de potencial no depende del camino. El simulador la calcula de dos formas independientes: restando los potenciales de las dos puntas y integrando el campo a lo largo de la recta que las une.',
+          datos: [`A=(${A.map((v) => tex(v, 3)).join(';\\ ')})\\,\\mathrm{m}`, `B=(${B.map((v) => tex(v, 3)).join(';\\ ')})\\,\\mathrm{m}`],
+          formula: 'V_{AB}=V(A)-V(B)=-\\int_B^A \\vec E\\cdot d\\vec l',
+          resultado: `V_{AB}=${texSI(Vab, 'V', 4)}`,
+          verif: Math.abs(Vab) > 1e-9 ? { etiqueta: 'Verificación: −∫E·dl por Gauss–Legendre (200 nodos) frente a V(A) − V(B)', sim: VabInt, teo: Vab, unidad: 'V', tolerancia: 0.1 } : undefined,
+        });
+      }
+      if (!h) h = '<p class="lab-vacio">Agrega una sonda, un voltímetro o una superficie gaussiana para medir.</p>';
       med.innerHTML = h;
       cuaderno.mostrar(bloques.length ? bloques : [{ titulo: 'Sin mediciones', texto: 'El cuaderno muestra el cálculo de cada sonda (superposición) y de cada superficie gaussiana (flujo frente a carga encerrada).' }]);
       const s = (seleccion && doc.obtener(seleccion)?.tipo === 'sonda') ? doc.obtener(seleccion) : sondas[0];
-      if (s) {
-        const m = medirSonda(s, fuentes);
+      const ms = s && medidas.sondas.get(s.id);
+      if (ms) {
+        const m = ms;
         hud.sonda(`Sonda ${s.id} (${s.props.p.map((v) => fmt(v * 100, 3)).join('; ')}) cm  ·  |E| = ${fmtSI(m.mag, 'V/m', 4)}  ·  V = ${fmtSI(m.V, 'V', 4)}`);
       } else hud.sonda('');
     }
@@ -315,6 +418,9 @@ export default {
       editor.refrescar();
       pedirLineas();
       pedirGauss();
+      pedirMedidas();
+      if (doc.objetos.some((o) => o.tipo === 'corte')) pedirMapas(); else if (escalasCorte.size) { escalasCorte = new Map(); mostrarBarra(); }
+      if (conf.equipot) pedirEquipot();
       actualizarMediciones();
       clearTimeout(tGuardar);
       tGuardar = setTimeout(guardarEstado, 500);

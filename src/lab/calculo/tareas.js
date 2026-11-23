@@ -2,8 +2,8 @@
 // el Web Worker (trabajador.js) y, si el navegador no permite Workers, el hilo principal (cliente.js).
 // También se prueban con Node. Todo en SI.
 
-import { campoFuentes, cargaFuente, basePerpendicular } from '../../fisica/cargas3d.js';
-import { leyDeGaussAdaptativa } from '../../fisica/leyes.js';
+import { campoFuentes, potencialFuentes, cargaFuente, basePerpendicular, discretizar } from '../../fisica/cargas3d.js';
+import { leyDeGaussAdaptativa, gaussLegendre } from '../../fisica/leyes.js';
 import { trazarLinea, puntosFibonacci } from '../../fisica/integradores.js';
 
 /** Distancia de un punto a una fuente (a su punto, a su segmento o a su alambre). */
@@ -22,6 +22,25 @@ export function distanciaFuente(f, x, y, z) {
     const h = (w[0] * f.n[0] + w[1] * f.n[1] + w[2] * f.n[2]) / nn;
     const rho = Math.sqrt(Math.max(0, w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - h * h));
     return Math.hypot(rho - f.R, h);
+  }
+  if (f.tipo === 'disco' || f.tipo === 'cilindro') {
+    const nn = Math.hypot(f.n[0], f.n[1], f.n[2]);
+    const w = [x - f.c[0], y - f.c[1], z - f.c[2]];
+    const h = (w[0] * f.n[0] + w[1] * f.n[1] + w[2] * f.n[2]) / nn;
+    const rho = Math.sqrt(Math.max(0, w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - h * h));
+    if (f.tipo === 'disco') return rho <= f.R ? Math.abs(h) : Math.hypot(rho - f.R, h);
+    const dz = Math.max(Math.abs(h) - f.L / 2, 0);
+    return dz === 0 ? Math.abs(rho - f.R) : Math.hypot(dz, Math.max(0, rho - f.R));
+  }
+  if (f.tipo === 'plano') {
+    const { n: e, u, v } = basePerpendicular(f.n);
+    const w = [x - f.c[0], y - f.c[1], z - f.c[2]];
+    const s = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], t = w[0] * v[0] + w[1] * v[1] + w[2] * v[2], h = w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
+    return Math.hypot(Math.max(Math.abs(s) - f.a / 2, 0), Math.max(Math.abs(t) - f.b / 2, 0), h);
+  }
+  if (f.tipo === 'esfera') {
+    const d = Math.hypot(x - f.c[0], y - f.c[1], z - f.c[2]);
+    return f.volumen ? Math.max(0, d - f.R) : Math.abs(d - f.R);
   }
   return Infinity;
 }
@@ -46,6 +65,25 @@ function semillas(f, n, r0) {
       const fi = (2 * Math.PI * (i + 0.5)) / n, ang = i * ANGULO_AUREO;
       const radial = [0, 1, 2].map((k) => Math.cos(fi) * u[k] + Math.sin(fi) * v[k]);
       out.push([0, 1, 2].map((k) => f.c[k] + f.R * radial[k] + r0 * (Math.cos(ang) * radial[k] + Math.sin(ang) * e[k])));
+    }
+  } else {
+    // superficies y volúmenes: puntos repartidos según la carga, desplazados r0 hacia afuera
+    // (en los discos y planos, alternando las dos caras)
+    const pts = discretizar(f.tipo === 'esfera' ? { ...f, volumen: false } : f, n).map((x) => x.p);
+    const paso = Math.max(1, Math.floor(pts.length / n));
+    const e = f.n ? basePerpendicular(f.n).n : null;
+    for (let i = 0, k = 0; i < pts.length && out.length < n; i += paso, k++) {
+      const p = pts[i];
+      let d;
+      if (f.tipo === 'disco' || f.tipo === 'plano') d = e.map((x) => (k % 2 ? -x : x));
+      else if (f.tipo === 'esfera') { d = [0, 1, 2].map((j) => p[j] - f.c[j]); }
+      else {   // cilindro: dirección radial desde el eje
+        const w = [0, 1, 2].map((j) => p[j] - f.c[j]);
+        const h = w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
+        d = [0, 1, 2].map((j) => w[j] - h * e[j]);
+      }
+      const m = Math.hypot(d[0], d[1], d[2]) || 1;
+      out.push([0, 1, 2].map((j) => p[j] + (r0 * d[j]) / m));
     }
   }
   return out;
@@ -110,11 +148,145 @@ export function gauss(fuentes, sup) {
 export function ejecutarTarea(tarea, datos) {
   if (tarea === 'lineas') return lineasDeCampo(datos.fuentes, datos.opciones);
   if (tarea === 'gauss') return datos.superficies.map((s) => ({ id: s.id, ...gauss(datos.fuentes, s.sup) }));
+  if (tarea === 'medir') return medir(datos.fuentes, datos);
+  if (tarea === 'mapa') return mapaCorte(datos.fuentes, datos);
+  if (tarea === 'mapas') return datos.cortes.map((c) => ({ id: c.id, ...mapaCorte(datos.fuentes, c) }));
+  if (tarea === 'equipotenciales') return equipotenciales(datos.fuentes, datos);
   throw new Error(`Tarea desconocida: ${tarea}`);
 }
 
 /** Arreglos que se pueden transferir al hilo principal sin copiarlos. */
 export function transferibles(resultado) {
   if (resultado && resultado.puntos instanceof Float32Array) return [resultado.puntos.buffer, resultado.magnitudes.buffer, resultado.cortes.buffer];
+  if (resultado && resultado.valores instanceof Float32Array) return [resultado.valores.buffer];
+  if (resultado && resultado.posiciones instanceof Float32Array) return [resultado.posiciones.buffer, resultado.cortes.buffer];
   return [];
+}
+
+// ───────────── A1b: mapa de un plano de corte ─────────────
+
+/**
+ * Valores de V o |E| en una rejilla res × res sobre un plano (centro c, ejes eu y ev, lado tam).
+ * La rejilla se recorre fila por fila (v) y columna por columna (u), igual que la textura del mapa.
+ */
+export function mapaCorte(fuentes, { c, eu, ev, tam, res, magnitud }) {
+  const valores = new Float32Array(res * res);
+  const E = [0, 0, 0];
+  for (let j = 0; j < res; j++) {
+    const sv = (j / (res - 1) - 0.5) * tam;
+    for (let i = 0; i < res; i++) {
+      const su = (i / (res - 1) - 0.5) * tam;
+      const x = c[0] + su * eu[0] + sv * ev[0], y = c[1] + su * eu[1] + sv * ev[1], z = c[2] + su * eu[2] + sv * ev[2];
+      if (magnitud === 'V') valores[j * res + i] = potencialFuentes(fuentes, x, y, z, 0.002);
+      else { campoFuentes(fuentes, x, y, z, E, 0.002); valores[j * res + i] = Math.hypot(E[0], E[1], E[2]); }
+    }
+  }
+  return { valores };
+}
+
+// ───────────── A1b: superficies equipotenciales 3D (marching tetrahedra) ─────────────
+// Cada cubo de la rejilla se divide en 6 tetraedros que comparten la diagonal 0–6. En cada
+// tetraedro, la superficie V = nivel es un triángulo (1 o 3 vértices por encima) o un
+// cuadrilátero (2 por encima). No necesita tablas grandes y no deja agujeros entre celdas.
+
+const ESQ = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+const TETRA = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
+
+export function equipotenciales(fuentes, { centro, semilado, n = 40, niveles = null }) {
+  const N = n, h = (2 * semilado) / (N - 1);
+  const V = new Float32Array(N * N * N);
+  const idx = (i, j, k) => (k * N + j) * N + i;
+  for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    V[idx(i, j, k)] = potencialFuentes(fuentes, centro[0] - semilado + i * h, centro[1] - semilado + j * h, centro[2] - semilado + k * h, 0.002);
+  }
+  // niveles: fracciones de un potencial de referencia (percentil 97 de |V|), con los dos signos
+  if (!niveles) {
+    const abs = Array.from(V, Math.abs).sort((a, b) => a - b);
+    const ref = abs[Math.floor(abs.length * 0.97)] || 1;
+    const fr = [0.06, 0.14, 0.3, 0.6];
+    const hayPos = V.some((v) => v > ref * 0.06), hayNeg = V.some((v) => v < -ref * 0.06);
+    niveles = [...(hayNeg ? fr.map((f) => -f * ref).reverse() : []), ...(hayPos ? fr.map((f) => f * ref) : [])];
+  }
+  const tris = niveles.map(() => []);
+  const P = new Float32Array(8 * 3), val = new Float32Array(8);
+  const corte = (salida, a, b, nivel) => {
+    const t = (nivel - val[a]) / (val[b] - val[a]);
+    salida.push(P[a * 3] + t * (P[b * 3] - P[a * 3]), P[a * 3 + 1] + t * (P[b * 3 + 1] - P[a * 3 + 1]), P[a * 3 + 2] + t * (P[b * 3 + 2] - P[a * 3 + 2]));
+  };
+  for (let k = 0; k < N - 1; k++) for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+    let vmin = Infinity, vmax = -Infinity;
+    for (let e = 0; e < 8; e++) {
+      const [a, b, c] = ESQ[e];
+      val[e] = V[idx(i + a, j + b, k + c)];
+      P[e * 3] = centro[0] - semilado + (i + a) * h; P[e * 3 + 1] = centro[1] - semilado + (j + b) * h; P[e * 3 + 2] = centro[2] - semilado + (k + c) * h;
+      if (val[e] < vmin) vmin = val[e]; if (val[e] > vmax) vmax = val[e];
+    }
+    niveles.forEach((nivel, l) => {
+      if (nivel < vmin || nivel > vmax) return;
+      const s = tris[l];
+      for (const t of TETRA) {
+        const arriba = t.filter((e) => val[e] > nivel), abajo = t.filter((e) => val[e] <= nivel);
+        if (arriba.length === 0 || arriba.length === 4) continue;
+        if (arriba.length === 1 || arriba.length === 3) {
+          const [solo] = arriba.length === 1 ? arriba : abajo, otros = arriba.length === 1 ? abajo : arriba;
+          for (const o of otros) corte(s, solo, o, nivel);
+        } else {
+          const [a, b] = arriba, [c, d] = abajo;
+          corte(s, a, c, nivel); corte(s, a, d, nivel); corte(s, b, d, nivel);
+          corte(s, a, c, nivel); corte(s, b, d, nivel); corte(s, b, c, nivel);
+        }
+      }
+    });
+  }
+  let total = 0;
+  for (const t of tris) total += t.length;
+  const posiciones = new Float32Array(total), cortes = new Int32Array(niveles.length + 1);
+  let k = 0;
+  tris.forEach((t, l) => { cortes[l] = k / 3; posiciones.set(t, k); k += t.length; });
+  cortes[niveles.length] = k / 3;
+  return { posiciones, cortes, niveles: Float64Array.from(niveles) };
+}
+
+// ───────────── Mediciones (sondas, voltímetros y E·n sobre las superficies gaussianas) ─────────────
+
+/**
+ * Sondas: E, V y la verificación |−∇V| (diferencias centradas del potencial).
+ * Voltímetros: V_AB = V(A) − V(B) y, por otro camino, −∫_B^A E·dl con Gauss–Legendre de 200 nodos.
+ * Superficies: E·n en cada vértice de su malla (para colorearla).
+ */
+export function medir(fuentes, { sondas = [], voltimetros = [], superficies = [] }) {
+  const E = [0, 0, 0];
+  const resSondas = sondas.map(({ id, p }) => {
+    const [x, y, z] = p;
+    campoFuentes(fuentes, x, y, z, E);
+    const V = potencialFuentes(fuentes, x, y, z);
+    const h = 1e-5;
+    const g = [0, 1, 2].map((k) => {
+      const a = [x, y, z], b = [x, y, z];
+      a[k] += h; b[k] -= h;
+      return -(potencialFuentes(fuentes, ...a) - potencialFuentes(fuentes, ...b)) / (2 * h);
+    });
+    return { id, E: [...E], mag: Math.hypot(...E), V, gradMag: Math.hypot(...g) };
+  });
+  const { x: gx, w: gw } = gaussLegendre(200);
+  const resVolt = voltimetros.map(({ id, a, b }) => {
+    const Vab = potencialFuentes(fuentes, ...a) - potencialFuentes(fuentes, ...b);
+    const dl = [0, 1, 2].map((k) => a[k] - b[k]);
+    let integral = 0;
+    for (let i = 0; i < gx.length; i++) {
+      const t = (gx[i] + 1) / 2;
+      campoFuentes(fuentes, b[0] + t * dl[0], b[1] + t * dl[1], b[2] + t * dl[2], E);
+      integral += (gw[i] / 2) * (E[0] * dl[0] + E[1] * dl[1] + E[2] * dl[2]);
+    }
+    return { id, Vab, VabInt: -integral, largo: Math.hypot(...dl) };
+  });
+  const resSup = superficies.map(({ id, pos, nor }) => {
+    const valores = new Float32Array(pos.length / 3);
+    for (let i = 0; i < valores.length; i++) {
+      campoFuentes(fuentes, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], E, 0.002);
+      valores[i] = E[0] * nor[i * 3] + E[1] * nor[i * 3 + 1] + E[2] * nor[i * 3 + 2];
+    }
+    return { id, valores };
+  });
+  return { sondas: resSondas, voltimetros: resVolt, superficies: resSup };
 }

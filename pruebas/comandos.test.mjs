@@ -41,6 +41,25 @@ falla('Comando desconocido', () => ejecutarComando(doc, 'Imán(1)'), 'Comando de
 falla('Paréntesis sin cerrar', () => ejecutarComando(doc, 'Carga(1; (0; 0; 0)'), 'paréntesis');
 falla('Punto con 2 coordenadas', () => ejecutarComando(doc, 'Sonda((1; 2))'), '3 coordenadas');
 
+// ── A1b: distribuciones de superficie y volumen, voltímetro y plano de corte ──
+ok('200 nC/m² = 2 µC/m² ÷ 10 = 0,02 nC/cm²', cerca(leerEscalar('200 nC/m²', 'densidadSup'), 2e-7) && cerca(leerEscalar('0,02 nC/cm2', 'densidadSup'), 2e-7) && cerca(leerEscalar('0.2 uC/m^2', 'densidadSup'), 2e-7));
+r = ejecutarComando(doc, 'Disco((0; 0; -2); 4 cm; 300 nC/m²)');
+ok('Disco con σ en nC/m²', cerca(doc.obtener(r.id).props.sigma, 3e-7) && cerca(doc.obtener(r.id).props.R, 0.04));
+r = ejecutarComando(doc, 'Plano((0; 0; -5); 12; 8; -100; (0; 0; 1))');
+ok('Plano con a, b, σ y normal', cerca(doc.obtener(r.id).props.a, 0.12) && cerca(doc.obtener(r.id).props.sigma, -1e-7));
+r = ejecutarComando(doc, 'Esfera((3; 3; 0); 2 cm; 5 nC; superficie)');
+ok('Esfera en la superficie', doc.obtener(r.id).props.reparto === 'superficie' && cerca(doc.obtener(r.id).props.Q, 5e-9));
+r = ejecutarComando(doc, 'Cilindro((0; 0; 0); 2; 10; 150; (1; 0; 0))');
+ok('Cilindro con L = 10 cm', cerca(doc.obtener(r.id).props.L, 0.1) && vecCerca(doc.obtener(r.id).props.n, [1, 0, 0]));
+r = ejecutarComando(doc, 'Voltímetro(q1; (5; 0; 0))');
+ok('Voltímetro con una punta en q1', vecCerca(doc.obtener(r.id).props.b, [0.05, 0, 0]));
+r = ejecutarComando(doc, 'Corte(xz; (0; 0; 0); E)');
+ok('Corte vertical de |E|', doc.obtener(r.id).props.plano === 'xz' && doc.obtener(r.id).props.magnitud === 'E');
+ejecutarComando(doc, `${r.id}.magnitud = V`);
+ok('Cambiar la magnitud del corte con un comando', doc.obtener(r.id).props.magnitud === 'V');
+falla('Opción inválida da la lista de opciones', () => ejecutarComando(doc, 'Corte(diagonal)'), 'xy o xz o yz');
+for (const id of doc.objetos.filter((o) => ['disco', 'plano', 'esfera', 'cilindro', 'voltimetro', 'corte'].includes(o.tipo)).map((o) => o.id)) doc.quitar(id);
+
 // ── Propiedades, mover, borrar ──
 ejecutarComando(doc, 'q1.q = -3 nC');
 ok('q1.q = -3 nC', cerca(doc.obtener('q1').props.q, -3e-9));

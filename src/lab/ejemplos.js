@@ -24,6 +24,27 @@ export const EJEMPLOS = {
       gauss('G1', 'cubo', 0.1, [0, 0, 0]),
     ],
   },
+  capacitor: {
+    texto: 'Capacitor de placas',
+    descripcion: 'Dos placas de 12 cm × 12 cm con ±300 nC/m², separadas 4 cm. El plano de corte muestra V entre las placas y el voltímetro mide la diferencia de potencial; el capacitor ideal (placas infinitas) daría $V=\\sigma d/\\varepsilon_0\\approx 1{,}29\\ \\mathrm{kV}$ entre las puntas (3,8 cm). Con placas de 12 cm separadas 4 cm el efecto de borde es grande: se mide cerca de un 30 % menos. Agranda las placas (a = b = 40 cm) y el valor se acerca al ideal.',
+    objetos: [
+      { id: 'L1', tipo: 'plano', visible: true, props: { sigma: 300e-9, a: 0.12, b: 0.12, c: [0, 0, 0.02], n: [0, 0, 1] } },
+      { id: 'L2', tipo: 'plano', visible: true, props: { sigma: -300e-9, a: 0.12, b: 0.12, c: [0, 0, -0.02], n: [0, 0, 1] } },
+      { id: 'M1', tipo: 'voltimetro', visible: true, props: { a: [0, 0, 0.019], b: [0, 0, -0.019] } },
+      { id: 'K1', tipo: 'corte', visible: true, props: { plano: 'xz', magnitud: 'V', tam: 0.2, c: [0, 0, 0] } },
+      gauss('G1', 'cubo', 0.04, [0.02, 0.02, 0.02]),
+    ],
+  },
+  cascaron: {
+    texto: 'Esfera dentro de un cascarón',
+    descripcion: 'Una esfera con +4 nC en su volumen dentro de un cascarón con −4 nC. Fuera del cascarón E = 0 (la carga total es cero); entre los dos, E = kQ/r². Mueve la superficie gaussiana G1 entre ellos y afuera.',
+    objetos: [
+      { id: 'E1', tipo: 'esfera', visible: true, props: { Q: 4e-9, R: 0.02, reparto: 'volumen', c: [0, 0, 0] } },
+      { id: 'E2', tipo: 'esfera', visible: true, props: { Q: -4e-9, R: 0.06, reparto: 'superficie', c: [0, 0, 0] } },
+      gauss('G1', 'esfera', 0.04, [0, 0, 0]),
+      sonda('P1', [0.04, 0, 0]),
+    ],
+  },
   cuadrupolo: {
     texto: 'Cuadrupolo',
     descripcion: 'Cuatro cargas alternadas: la carga total es cero y el campo lejano decae más rápido que el de un dipolo.',

@@ -15,6 +15,8 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function colorMuestra(o) {
   if (o.tipo === 'carga') return tema.color(o.props.q >= 0 ? '#ff4d5e' : '#4d8bff');
   if (o.tipo === 'segmento' || o.tipo === 'anillo') return tema.color(o.props.lambda >= 0 ? '#ff4d5e' : '#4d8bff');
+  if (['disco', 'plano', 'cilindro'].includes(o.tipo)) return tema.color(o.props.sigma >= 0 ? '#ff4d5e' : '#4d8bff');
+  if (o.tipo === 'esfera') return tema.color(o.props.Q >= 0 ? '#ff4d5e' : '#4d8bff');
   if (o.tipo === 'gaussiana') return tema.color('#5eead4');
   return tema.css('--tinta-2');
 }
@@ -23,6 +25,7 @@ const GRUPOS = [
   ['Fuentes', (d) => d.fuente],
   ['Instrumentos', (d) => d.instrumento],
   ['Leyes vivas', (d) => d.ley],
+  ['Visualización', (d) => d.vista],
 ];
 
 /** Panel de objetos: una fila por objeto, agrupadas. */
@@ -115,21 +118,23 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
   const caja = document.createElement('div');
   caja.className = 'lab-barras';
   const B = (accion, texto, titulo) => `<button class="lab-b" data-a="${accion}" title="${titulo}">${texto}</button>`;
+  const MENU = (texto, items) => `<div class="lab-menu"><button class="lab-b lab-desp" aria-haspopup="true">${texto} ▾</button><div class="lab-lista-m" hidden>${items.map(([a, t, d]) => `<button class="lab-mi" data-a="${a}"><b>${t}</b><span>${d}</span></button>`).join('')}</div></div>`;
   caja.innerHTML = `<div class="lab-paleta" role="toolbar" aria-label="Insertar objetos">
-      <span class="lab-pt">Insertar</span>
       ${B('carga+', '+q', 'Carga positiva (2 nC)')}${B('carga-', '−q', 'Carga negativa (−2 nC)')}
-      ${B('segmento', 'Línea', 'Línea de carga (segmento)')}${B('anillo', 'Anillo', 'Anillo de carga')}
-      <span class="lab-sep"></span>
-      ${B('sonda', 'Sonda', 'Sonda: mide E y V')}${B('gauss-esfera', 'Gauss ○', 'Superficie gaussiana esférica')}${B('gauss-cubo', 'Gauss □', 'Superficie gaussiana cúbica')}
+      ${MENU('Distribuciones', [['segmento', 'Línea de carga', 'segmento con λ uniforme'], ['anillo', 'Anillo', 'λ uniforme'], ['disco', 'Disco', 'σ uniforme'], ['plano', 'Plano', 'rectángulo con σ uniforme'], ['esfera', 'Esfera', 'Q en el volumen o la superficie'], ['cilindro', 'Cilindro', 'σ en la superficie lateral']])}
+      ${MENU('Instrumentos', [['sonda', 'Sonda E/V', 'mide E y V en un punto'], ['voltimetro', 'Voltímetro', 'V_AB entre dos puntas'], ['corte', 'Plano de corte', 'mapa de V o |E| con isolíneas']])}
+      ${MENU('Leyes', [['gauss-esfera', 'Gauss: esfera', 'flujo frente a carga encerrada'], ['gauss-cubo', 'Gauss: cubo', 'flujo frente a carga encerrada']])}
       <span class="lab-sep"></span>
       ${B('deshacer', '↶', 'Deshacer (Ctrl+Z)')}${B('rehacer', '↷', 'Rehacer (Ctrl+Y)')}
-      ${B('compartir', 'Compartir', 'Copiar un enlace con este experimento')}${B('guardar', 'Guardar', 'Guardar el experimento en un archivo')}${B('abrir', 'Abrir', 'Abrir un experimento guardado')}
+      <span class="lab-sep"></span>
+      ${MENU('Archivo', [['compartir', 'Compartir', 'copia un enlace con este experimento'], ['guardar', 'Guardar', 'descarga un archivo .json'], ['abrir', 'Abrir', 'carga un archivo .json']])}
     </div>
     <form class="lab-cmd" autocomplete="off">
       <label for="lab-entrada">Entrada</label>
-      <input id="lab-entrada" spellcheck="false" placeholder="Carga(2 nC; (3; 0; 0) cm)   ·   q1.q = -1 nC   ·   Gauss(esfera; q1; 2 cm)">
+      <input id="lab-entrada" spellcheck="false" placeholder="Carga(2 nC; (3; 0; 0) cm)   ·   q1.q = -1 nC   ·   Gauss(esfera; q1; 2 cm)" aria-autocomplete="list">
       <button type="button" class="lab-b" data-a="ayuda" title="Comandos disponibles">?</button>
     </form>
+    <div class="lab-sug" hidden role="listbox"></div>
     <div class="lab-msg" role="status"></div>
     <div class="lab-ayuda" hidden><b>Comandos</b> (argumentos separados con «;», coma o punto decimal; sin unidad: cm, nC y nC/m)
       <table>${AYUDA_COMANDOS.map(([c, d]) => `<tr><td><code>${esc(c)}</code></td><td>${esc(d)}</td></tr>`).join('')}</table></div>`;
@@ -157,9 +162,15 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     if (e.key === 'ArrowDown') { posHist = Math.min(historial.length, posHist + 1); entrada.value = historial[posHist] ?? ''; e.preventDefault(); }
     if (e.key === 'Escape') entrada.blur();
   });
+  const cerrarMenus = () => caja.querySelectorAll('.lab-lista-m').forEach((l) => { l.hidden = true; });
+  const fuera = (e) => { if (!e.target.closest('.lab-menu')) cerrarMenus(); };
+  document.addEventListener('pointerdown', fuera);
   caja.addEventListener('click', (e) => {
+    const d = e.target.closest('.lab-desp');
+    if (d) { const l = d.nextElementSibling, abrir = l.hidden; cerrarMenus(); l.hidden = !abrir; return; }
     const b = e.target.closest('[data-a]');
     if (!b) return;
+    cerrarMenus();
     const a = b.dataset.a;
     if (a === 'ayuda') { ayuda.hidden = !ayuda.hidden; return; }
     if (acciones[a]) { acciones[a](); return; }
@@ -174,6 +185,12 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       sonda: () => doc.crear('sonda', { p: [libre[0] + 0.03, libre[1] - 0.03, 0] }),
       'gauss-esfera': () => doc.crear('gaussiana', { forma: 'esfera', c: libre }),
       'gauss-cubo': () => doc.crear('gaussiana', { forma: 'cubo', tam: 0.08, c: libre }),
+      disco: () => doc.crear('disco', { c: libre }),
+      plano: () => doc.crear('plano', { c: [libre[0], libre[1], -0.04] }),
+      esfera: () => doc.crear('esfera', { c: libre }),
+      cilindro: () => doc.crear('cilindro', { c: libre }),
+      voltimetro: () => doc.crear('voltimetro', { a: [libre[0] - 0.04, libre[1] - 0.04, 0], b: [libre[0] + 0.04, libre[1] - 0.04, 0] }),
+      corte: () => doc.crear('corte', { c: [0, 0, 0] }),
     }[a];
     if (!crear) return;
     const o = crear();
@@ -181,10 +198,65 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     aviso?.(`${o.id} creado · arrástralo en el visor (Mayús: en vertical)`);
     alCrear(o.id);
   });
+  // ── Autocompletado: comandos y nombres de objetos; ayuda de la sintaxis del comando actual ──
+  const sug = caja.querySelector('.lab-sug');
+  const FIRMAS = Object.fromEntries(AYUDA_COMANDOS.map(([c, d]) => [c.split('(')[0].toLowerCase(), [c, d]]));
+  const NOMBRES_CMD = [...Object.values(TIPOS).map((t) => t.comando), 'Mover', 'Borrar', 'Deshacer', 'Rehacer', 'Nuevo'];
+  let opciones = [], elegida = -1;
+  function sugerir() {
+    const pos = entrada.selectionStart ?? entrada.value.length, antes = entrada.value.slice(0, pos);
+    const palabra = (/[A-Za-zÁÉÍÓÚáéíóúñ_]\w*$/.exec(antes) ?? [''])[0];
+    // ¿dentro de los paréntesis de qué comando estamos?
+    let nivel = 0, func = null;
+    for (let i = antes.length - 1; i >= 0; i--) {
+      const ch = antes[i];
+      if (ch === ')') nivel++;
+      if (ch === '(') { if (nivel === 0) { func = (/([A-Za-zÁÉÍÓÚáéíóúñ]+)\s*$/.exec(antes.slice(0, i)) ?? [])[1]; break; } nivel--; }
+    }
+    const firma = func && FIRMAS[func.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()];
+    opciones = [];
+    if (palabra) {
+      const p = palabra.toLowerCase();
+      const cands = [...(func ? [] : NOMBRES_CMD.map((n) => ({ texto: n, tipo: 'comando' }))), ...doc.objetos.map((o) => ({ texto: o.id, tipo: TIPOS[o.tipo].nombre }))];
+      opciones = cands.filter((c) => c.texto.toLowerCase().startsWith(p) && c.texto.toLowerCase() !== p).slice(0, 6);
+    }
+    elegida = opciones.length ? 0 : -1;
+    let h = firma ? `<div class="lab-firma"><code>${esc(firma[0])}</code> ${esc(firma[1])}</div>` : '';
+    h += opciones.map((o, i) => `<div class="lab-op${i === elegida ? ' sel' : ''}" data-i="${i}" role="option"><code>${esc(o.texto)}</code><span>${esc(o.tipo)}</span></div>`).join('');
+    sug.innerHTML = h;
+    sug.hidden = !h;
+    sug.dataset.palabra = palabra;
+  }
+  function aceptar(i) {
+    const o = opciones[i];
+    if (!o) return false;
+    const pos = entrada.selectionStart ?? entrada.value.length, palabra = sug.dataset.palabra ?? '';
+    const esComando = o.tipo === 'comando';
+    const nuevo = entrada.value.slice(0, pos - palabra.length) + o.texto + (esComando ? '(' : '') + entrada.value.slice(pos);
+    entrada.value = nuevo;
+    const cursor = pos - palabra.length + o.texto.length + (esComando ? 1 : 0);
+    entrada.setSelectionRange(cursor, cursor);
+    sugerir();
+    return true;
+  }
+  entrada.addEventListener('input', sugerir);
+  entrada.addEventListener('focus', sugerir);
+  entrada.addEventListener('blur', () => setTimeout(() => { sug.hidden = true; }, 150));
+  entrada.addEventListener('keydown', (e) => {
+    if (sug.hidden || !opciones.length) return;
+    if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); aceptar(elegida); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      elegida = (elegida + (e.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+      sug.querySelectorAll('.lab-op').forEach((x, i) => x.classList.toggle('sel', i === elegida));
+    }
+  }, true);
+  sug.addEventListener('pointerdown', (e) => { const op = e.target.closest('.lab-op'); if (op) { e.preventDefault(); aceptar(Number(op.dataset.i)); entrada.focus(); } });
+
   return {
     caja, mensaje,
     /** Borra un mensaje de error pendiente (se llama con cada cambio del experimento). */
     limpiarError() { if (msg.classList.contains('error')) { msg.classList.remove('visible', 'error'); clearTimeout(tMsg); } },
-    destruir() { clearTimeout(tMsg); caja.remove(); },
+    destruir() { clearTimeout(tMsg); document.removeEventListener('pointerdown', fuera); caja.remove(); },
   };
 }

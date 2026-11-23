@@ -345,7 +345,7 @@ export function cargaEncerrada(fuentes, sup) {
 function fraccionDistribucion(sup, f) {
   const esf = sup.tipo === 'esfera';
   if (f.tipo === 'disco' || f.tipo === 'cilindro') {
-    const N = 2000;   // fracción exacta de cada anillo (esfera y cubo): regla del punto medio
+    const N = 20000;  // fracción exacta de cada anillo (esfera y cubo); muchos anillos porque puede haber saltos
     const { n: e } = basePerpendicular(f.n);
     let num = 0, den = 0;
     for (let i = 0; i < N; i++) {
@@ -356,6 +356,33 @@ function fraccionDistribucion(sup, f) {
       num += anillo.peso * fraccionAnillo(sup, anillo); den += anillo.peso;
     }
     return num / den;
+  }
+  if (f.tipo === 'plano' && !esf) {
+    // rectángulo ∩ cubo: recorte del polígono contra las 6 caras (Sutherland–Hodgman) y área exacta
+    const { u, v, n: e } = basePerpendicular(f.n);
+    let poli = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [0, 1, 2].map((k) => f.c[k] + (i * f.a / 2) * u[k] + (j * f.b / 2) * v[k]));
+    const a = sup.lado / 2;
+    for (let k = 0; k < 3; k++) {
+      for (const signo of [1, -1]) {
+        const lim = sup.c[k] + signo * a, dentroDe = (p) => signo * (p[k] - lim) <= 0;
+        const nuevo = [];
+        for (let i = 0; i < poli.length; i++) {
+          const P = poli[i], Q = poli[(i + 1) % poli.length];
+          const dP = dentroDe(P), dQ = dentroDe(Q);
+          if (dP) nuevo.push(P);
+          if (dP !== dQ) { const t = (lim - P[k]) / (Q[k] - P[k]); nuevo.push([0, 1, 2].map((j) => P[j] + t * (Q[j] - P[j]))); }
+        }
+        poli = nuevo;
+        if (!poli.length) return 0;
+      }
+    }
+    // área del polígono plano: ½ |Σ Pᵢ × Pᵢ₊₁| proyectado sobre la normal
+    let A = 0;
+    for (let i = 0; i < poli.length; i++) {
+      const P = poli[i], Q = poli[(i + 1) % poli.length];
+      A += e[0] * (P[1] * Q[2] - P[2] * Q[1]) + e[1] * (P[2] * Q[0] - P[0] * Q[2]) + e[2] * (P[0] * Q[1] - P[1] * Q[0]);
+    }
+    return Math.abs(A) / 2 / (f.a * f.b);
   }
   if (f.tipo === 'plano') {
     const { u, v } = basePerpendicular(f.n);
@@ -387,13 +414,17 @@ function fraccionDistribucion(sup, f) {
     // promedio, sobre la altura, de la fracción de cada circunferencia horizontal (arcos exactos).
     // Una esfera de volumen es un promedio de cascarones de igual volumen.
     const cascaron = (R) => {
-      const N = 600;
+      // tramos en z cortados en las caras horizontales del cubo (ahí la fracción salta)
+      const cortes = [-R, R, sup.c[2] - sup.lado / 2 - f.c[2], sup.c[2] + sup.lado / 2 - f.c[2]].filter((z) => z >= -R && z <= R).sort((p, q) => p - q);
       let t = 0;
-      for (let i = 0; i < N; i++) {
-        const z = -R + (2 * R * (i + 0.5)) / N;
-        t += fraccionAnillo(sup, { c: [f.c[0], f.c[1], f.c[2] + z], n: [0, 0, 1], R: Math.sqrt(Math.max(0, R * R - z * z)) });
+      for (let k = 0; k < cortes.length - 1; k++) {
+        const z0 = cortes[k], z1 = cortes[k + 1], N = Math.max(8, Math.ceil((300 * (z1 - z0)) / R));
+        for (let i = 0; i < N; i++) {
+          const z = z0 + ((z1 - z0) * (i + 0.5)) / N;
+          t += ((z1 - z0) / N) * fraccionAnillo(sup, { c: [f.c[0], f.c[1], f.c[2] + z], n: [0, 0, 1], R: Math.sqrt(Math.max(0, R * R - z * z)) });
+        }
       }
-      return t / N;
+      return t / (2 * R);
     };
     if (!f.volumen) return cascaron(f.R);
     const M = 300;
@@ -415,7 +446,8 @@ export function leyDeGaussAdaptativa(campo, fuentes, sup, { tolRel = 1e-6, maxEv
   // lento y cada evaluación es más cara. Se limita el costo (≈ 1 s) y se informa una tolerancia mayor.
   const cruzaLamina = fuentes.some((f) => (['disco', 'plano', 'cilindro'].includes(f.tipo) || (f.tipo === 'esfera' && !f.volumen)) && cruzaSuperficie(sup, f));
   maxEvals ??= cruzaLamina ? 60000 : 300000;
-  const { flujo, evals, agotado } = flujoAdaptativo(campo, sup, { escala, tolRel, maxEvals });
+  // con láminas el estimador de error se engaña (el salto cae entre nodos): se usa todo el presupuesto
+  const { flujo, evals, agotado } = flujoAdaptativo(campo, sup, { escala, tolRel: cruzaLamina ? 1e-10 : tolRel, maxEvals });
   const qenc = cargaEncerrada(fuentes, sup);
   const tocan = fuentes.map((f, i) => (tocaSuperficie(sup, f) ? i : -1)).filter((i) => i >= 0);
   return { flujo, qenc, teorico: qenc / EPS0, evals, agotado, tocan, cruzaLamina };

@@ -14,3 +14,7 @@ export const medio = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[
 export const P_POS = (clave = 'p', etiqueta = 'Posición') => ({ clave, etiqueta, vector: true, unidad: 'cm', factor: 0.01 });
 export const P_CARGA = { clave: 'q', etiqueta: 'Carga q', unidad: 'nC', factor: 1e-9, min: -20, max: 20, paso: 0.1 };
 export const P_LAMBDA = { clave: 'lambda', etiqueta: 'Densidad lineal λ', unidad: 'nC/m', factor: 1e-9, min: -200, max: 200, paso: 1 };
+export const densidadSup = (s) => fmtSI(s, 'C/m²', 3);
+export const P_SIGMA = { clave: 'sigma', etiqueta: 'Densidad superficial σ', unidad: 'nC/m²', factor: 1e-9, min: -2000, max: 2000, paso: 1 };
+export const P_NORMAL = (etiqueta = 'Normal (eje)') => ({ clave: 'n', etiqueta, vector: true, unidad: '', factor: 1 });
+export const P_LARGO = (clave, etiqueta, max = 30) => ({ clave, etiqueta, unidad: 'cm', factor: 0.01, min: 0.2, max, paso: 0.1 });

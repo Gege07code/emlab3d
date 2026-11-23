@@ -21,7 +21,7 @@ const normal = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // ───── Unidades ─────
 const LONG = { m: 1, cm: 0.01, mm: 1e-3, km: 1e3, um: 1e-6, 'µm': 1e-6 };
 const CARGA = { c: 1, mc: 1e-3, uc: 1e-6, 'µc': 1e-6, nc: 1e-9, pc: 1e-12 };
-const CLASE_DE_UNIDAD = { cm: 'longitud', nC: 'carga', 'nC/m': 'densidad', '': 'numero' };
+const CLASE_DE_UNIDAD = { cm: 'longitud', nC: 'carga', 'nC/m': 'densidad', 'nC/m²': 'densidadSup', '': 'numero' };
 
 /** Convierte valor + unidad escrita a SI según la clase de magnitud esperada. */
 function aSI(valor, unidad, clase) {
@@ -43,6 +43,13 @@ function aSI(valor, unidad, clase) {
     const [num, den] = ul.split('/');
     if (num in CARGA && den in LONG) return (valor * CARGA[num]) / LONG[den];
     throw new Error(`Unidad de densidad lineal desconocida: «${unidad}» (usa nC/m o µC/m)`);
+  }
+  if (clase === 'densidadSup') {
+    if (!u) return valor * 1e-9;
+    const [num, den = ''] = ul.split('/');
+    const d = den.replace(/\^?2$|²$/, '');
+    if (num in CARGA && d in LONG && d !== den) return (valor * CARGA[num]) / LONG[d] ** 2;
+    throw new Error(`Unidad de densidad superficial desconocida: «${unidad}» (usa nC/m² o µC/m²)`);
   }
   throw new Error(`Clase de magnitud desconocida: ${clase}`);
 }
@@ -96,15 +103,29 @@ const ARGS = {
   anillo: [['c', 'punto'], ['R', 'longitud'], ['lambda', 'densidad'], ['n', 'direccion']],
   sonda: [['p', 'punto']],
   gaussiana: [['forma', 'forma'], ['c', 'punto'], ['tam', 'longitud']],
+  disco: [['c', 'punto'], ['R', 'longitud'], ['sigma', 'densidadSup'], ['n', 'direccion']],
+  plano: [['c', 'punto'], ['a', 'longitud'], ['b', 'longitud'], ['sigma', 'densidadSup'], ['n', 'direccion']],
+  esfera: [['c', 'punto'], ['R', 'longitud'], ['Q', 'carga'], ['reparto', 'reparto']],
+  cilindro: [['c', 'punto'], ['R', 'longitud'], ['L', 'longitud'], ['sigma', 'densidadSup'], ['n', 'direccion']],
+  voltimetro: [['a', 'punto'], ['b', 'punto']],
+  corte: [['plano', 'orientacion'], ['c', 'punto'], ['magnitud', 'magnitud'], ['tam', 'longitud']],
 };
-const ALIAS = { λ: 'lambda', l: 'lambda', pos: 'p', posicion: 'p', centro: 'c', r: 'R', radio: 'R', lado: 'tam', normal: 'n', eje: 'n' };
+/** Valores permitidos de las propiedades que son opciones (sin tildes y en minúsculas). */
+const OPCIONES = {
+  forma: { esfera: 'esfera', cubo: 'cubo' },
+  reparto: { superficie: 'superficie', superficial: 'superficie', cascaron: 'superficie', volumen: 'volumen', volumetrica: 'volumen' },
+  orientacion: { xy: 'xy', xz: 'xz', yz: 'yz', horizontal: 'xy' },
+  magnitud: { v: 'V', potencial: 'V', e: 'E', campo: 'E', '|e|': 'E' },
+};
+const ALIAS = { λ: 'lambda', σ: 'sigma', pos: 'p', posicion: 'p', centro: 'c', r: 'R', radio: 'R', lado: 'tam', normal: 'n', eje: 'n', largo: 'L', ancho: 'a', alto: 'b', carga: 'Q' };
 const COMANDO_A_TIPO = Object.fromEntries(Object.values(TIPOS).map((t) => [normal(t.comando), t.tipo]));
 COMANDO_A_TIPO.linea = 'segmento';
 COMANDO_A_TIPO.superficiegaussiana = 'gaussiana';
+COMANDO_A_TIPO.mapa = 'corte';
 
 /** Clase de magnitud de una propiedad según su descriptor (unidad mostrada). */
 function claseDeProp(desc) {
-  if (desc.opciones) return 'forma';
+  if (desc.opciones) return desc.clase ?? 'forma';
   if (desc.vector) return desc.unidad === 'cm' ? 'punto' : 'direccion';
   return CLASE_DE_UNIDAD[desc.unidad] ?? 'numero';
 }
@@ -124,9 +145,9 @@ function leerValor(texto, clase, doc) {
     if (Math.hypot(...v) === 0) throw new Error('La dirección no puede ser (0; 0; 0)');
     return v;
   }
-  if (clase === 'forma') {
-    const f = normal(t);
-    if (f !== 'esfera' && f !== 'cubo') throw new Error(`Forma desconocida «${t}» (usa esfera o cubo)`);
+  if (OPCIONES[clase]) {
+    const f = OPCIONES[clase][normal(t)];
+    if (!f) throw new Error(`Valor desconocido «${t}»: usa ${[...new Set(Object.values(OPCIONES[clase]))].join(' o ')}`);
     return f;
   }
   const v = leerEscalar(t, clase);
@@ -143,7 +164,7 @@ function leerArgumentos(tipo, args, doc) {
     const m = /^([A-Za-zλ][\wλ]*)\s*=\s*(.+)$/s.exec(a);
     if (m && !a.startsWith('(')) {
       let clave = m[1];
-      clave = ALIAS[normal(clave)] ?? ALIAS[clave] ?? clave;
+      clave = esquema.some(([k]) => k === clave) ? clave : ALIAS[clave] ?? ALIAS[normal(clave)] ?? clave;
       const e = esquema.find(([k]) => k === clave);
       if (!e) throw new Error(`«${m[1]}» no es un argumento de ${TIPOS[tipo].comando}`);
       props[clave] = leerValor(m[2], e[1], doc);
@@ -171,7 +192,7 @@ export function ejecutarComando(doc, linea) {
   if (m) {
     const obj = doc.obtener(m[1]);
     if (!obj) throw new Error(`No existe el objeto «${m[1]}»`);
-    const clave = ALIAS[normal(m[2])] ?? m[2];
+    const clave = TIPOS[obj.tipo].props.some((p) => p.clave === m[2]) ? m[2] : ALIAS[m[2]] ?? ALIAS[normal(m[2])] ?? m[2];
     const desc = TIPOS[obj.tipo].props.find((p) => p.clave === clave);
     if (!desc) throw new Error(`${m[1]} no tiene la propiedad «${m[2]}» (tiene: ${TIPOS[obj.tipo].props.map((p) => p.clave).join(', ')})`);
     const v = leerValor(m[3], claseDeProp(desc), doc);
@@ -221,7 +242,13 @@ export const AYUDA_COMANDOS = [
   ['Carga(q; (x; y; z))', 'Carga puntual. Ej.: q1 = Carga(2 nC; (1; 0; 0) cm)'],
   ['Segmento(A; B; λ)', 'Línea de carga finita. Ej.: Segmento((-4; 0; 0); (4; 0; 0); 20 nC/m)'],
   ['Anillo(centro; R; λ; normal)', 'Anillo de carga. Ej.: Anillo((0; 0; 0); 4 cm; 20 nC/m; (0; 0; 1))'],
+  ['Disco(centro; R; σ; normal)', 'Disco de carga. Ej.: Disco((0; 0; 0); 4 cm; 200 nC/m²)'],
+  ['Plano(centro; a; b; σ; normal)', 'Rectángulo de carga a × b. Ej.: Plano((0; 0; -3); 10 cm; 10 cm; 200)'],
+  ['Esfera(centro; R; Q; reparto)', 'Esfera con Q en su superficie o volumen. Ej.: Esfera((0; 0; 0); 3 cm; 5 nC; volumen)'],
+  ['Cilindro(centro; R; L; σ; eje)', 'Superficie lateral cargada. Ej.: Cilindro((0; 0; 0); 2 cm; 10 cm; 200; (1; 0; 0))'],
   ['Sonda((x; y; z))', 'Mide E y V en un punto'],
+  ['Voltimetro(A; B)', 'Mide V_A − V_B. Ej.: Voltimetro(q1; (5; 0; 0))'],
+  ['Corte(xy|xz|yz; centro; V|E; tamaño)', 'Mapa de V o |E| en un plano. Ej.: Corte(xz; (0; 0; 0); E)'],
   ['Gauss(forma; centro; tamaño)', 'Superficie gaussiana viva. Ej.: Gauss(esfera; q1; 3 cm)'],
   ['nombre.propiedad = valor', 'Cambia una propiedad. Ej.: q1.q = -3 nC · A1.R = 5 cm'],
   ['Mover(nombre; (x; y; z))', 'Lleva un objeto a un punto'],
