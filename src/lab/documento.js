@@ -136,7 +136,7 @@ export class Documento {
     const out = [];
     for (const o of this.objetos) {
       const def = TIPOS[o.tipo];
-      if (o.visible && def.fuentes) out.push(...def.fuentes(o));
+      if (o.visible && def.fuentes) out.push(...def.fuentes(o).map((f) => ({ ...f, id: o.id })));   // id: de qué objeto viene
     }
     return out;
   }

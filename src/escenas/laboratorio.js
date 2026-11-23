@@ -20,22 +20,22 @@ import { aCodigo, desdeCodigo, aTexto, desdeTexto } from '../lab/serializar.js';
 import { Calculador } from '../lab/calculo/cliente.js';
 import { campoFuentes, potencialFuentes, cargaFuente } from '../fisica/cargas3d.js';
 import { dentro } from '../fisica/leyes.js';
-
-/** ¿El punto está sobre la superficie (a menos de tol)? Ahí el campo es infinito y Gauss no se aplica. */
-function sobreSuperficie(sup, p, tol = 5e-4) {
-  if (sup.tipo === 'esfera') return Math.abs(Math.hypot(p[0] - sup.c[0], p[1] - sup.c[1], p[2] - sup.c[2]) - sup.r) < tol;
-  const a = sup.lado / 2;
-  const d = [0, 1, 2].map((k) => Math.abs(p[k] - sup.c[k]));
-  return Math.max(...d) < a + tol && Math.max(...d) > a - tol;
-}
 import { EPS0 } from '../fisica/constantes.js';
 import { LineasCampo } from '../visual/campos.js';
 import { escalaLog } from '../visual/colores.js';
 import { rampaE } from './comun.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 import { descargarTexto } from '../nucleo/grafica.js';
+import { textoConFormulas } from '../nucleo/ui.js';
+import { K } from '../fisica/constantes.js';
 
 const CM = 100;                       // metros → unidades de escena (cm)
+
+/** Redondea a 0,01 mm las coordenadas que cambian al arrastrar (2,5 cm y no 2,500013 cm). */
+function redondearPosiciones(cambios) {
+  const r = (x) => Math.round(x * 1e5) / 1e5 || 0;   // || 0 evita «−0»
+  return Object.fromEntries(Object.entries(cambios).map(([k, v]) => [k, Array.isArray(v) ? v.map(r) : v]));
+}
 const CLAVE_LOCAL = 'emlab3d.lab';    // copia del último experimento en este navegador
 const SUAV = 0.002;                   // suavizado [m] para dibujar cerca de las cargas
 
@@ -102,9 +102,8 @@ export default {
           const def = TIPOS[obj.tipo], pos = def.posicion(obj);
           const lim = 0.25;
           const d0 = v.desfase ?? { x: 0, y: 0, z: 0 };      // la manija puede no estar en el centro
-          // se redondea a 0,1 mm para que las coordenadas queden limpias (2,5 cm y no 2,50013 cm)
-          const destino = [(p.x - d0.x) / CM, (p.y - d0.y) / CM, (p.z - d0.z) / CM].map((x) => Math.round(Math.max(-lim, Math.min(lim, x)) * 1e4) / 1e4);
-          doc.modificar(o.id, def.desplazar(obj, destino.map((x, i) => x - pos[i])));
+          const destino = [(p.x - d0.x) / CM, (p.y - d0.y) / CM, (p.z - d0.z) / CM].map((x) => Math.max(-lim, Math.min(lim, x)));
+          doc.modificar(o.id, redondearPosiciones(def.desplazar(obj, destino.map((x, i) => x - pos[i]))));
         },
         alSoltar: () => doc.cerrarGrupo(),
         alClic: () => seleccionar(o.id),
@@ -213,27 +212,48 @@ export default {
           resultado: `|\\vec E|=${texSI(m.mag, 'V/m', 4)},\\qquad V=${texSI(m.V, 'V', 4)}`,
           verif: m.mag > 0 ? { etiqueta: 'Verificación: |E| = |−∇V| por diferencias finitas del potencial', sim: m.gradMag, teo: m.mag, unidad: 'V/m', tolerancia: 0.1 } : undefined,
         });
+        // si la sonda está en el eje de un anillo, se compara el campo del anillo SOLO con la fórmula del eje
+        for (const f of fuentes.filter((x) => x.tipo === 'anillo')) {
+          const nn = Math.hypot(...f.n), n = f.n.map((v) => v / nn);
+          const w = [0, 1, 2].map((k) => o.props.p[k] - f.c[k]);
+          const z = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
+          const rho = Math.hypot(w[0] - z * n[0], w[1] - z * n[1], w[2] - z * n[2]);
+          if (rho > 1e-6) continue;
+          const Q = cargaFuente(f), Ea = campoFuentes([f], ...o.props.p);
+          const Ez = Ea[0] * n[0] + Ea[1] * n[1] + Ea[2] * n[2];
+          const Eeje = (K * Q * z) / (f.R * f.R + z * z) ** 1.5;
+          bloques.push({
+            titulo: `Sonda ${o.id} en el eje del anillo ${f.id} (campo del anillo solo)`,
+            texto: fuentes.length > 1 ? `La sonda mide el campo total; aquí se aísla el aporte de ${f.id}. Para que la lectura de la sonda coincida, oculta las demás fuentes.` : '',
+            datos: [`Q=${texSI(Q, 'C', 4)}`, `R=${tex(f.R, 3)}\\,\\mathrm{m}`, `z=${tex(z, 3)}\\,\\mathrm{m}`],
+            formula: 'E_z=\\dfrac{kQz}{(R^2+z^2)^{3/2}}',
+            reemplazo: `E_z=\\dfrac{(8{,}988\\times10^{9})(${tex(Q, 4)})(${tex(z, 3)})}{((${tex(f.R, 3)})^2+(${tex(z, 3)})^2)^{3/2}}`,
+            resultado: `E_z=${texSI(Eeje, 'V/m', 4)}`,
+            verif: Math.abs(Eeje) > 0 ? { etiqueta: `Verificación: campo de ${f.id} con integrales elípticas (fórmula general, fuera del eje también) frente a la fórmula del eje`, sim: Ez, teo: Eeje, unidad: 'V/m', tolerancia: 0.01 } : undefined,
+          });
+        }
       }
       for (const o of superficies) {
         const r = gaussRes.get(o.id);
         const sup = TIPOS.gaussiana.superficie(o);
         const puntuales = doc.objetos.filter((x) => x.visible && x.tipo === 'carga');
         const adentro = puntuales.filter((x) => dentro(sup, x.props.p)).map((x) => x.id);
-        const enBorde = puntuales.filter((x) => sobreSuperficie(sup, x.props.p)).map((x) => x.id);
+        // fuentes que tocan la superficie sin atravesarla (o cargas sobre ella): ahí el campo es infinito
+        const enBorde = [...new Set((r?.tocan ?? []).map((i) => fuentes[i]?.id).filter(Boolean))];
         if (!r) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
         h += `<div class="lab-med"><b>${o.id}</b><span>Φ = ${fmtSI(r.flujo, 'V·m', 4)}</span><span>Q<sub>enc</sub> = ${fmtSI(r.qenc, 'C', 4)}</span>
           <span class="lab-med-sub">Q<sub>enc</sub>/ε₀ = ${fmtSI(r.teorico, 'V·m', 4)}</span></div>`;
         bloques.push({
           titulo: `Ley de Gauss en ${o.id} (${o.props.forma})`,
-          texto: `Carga encerrada calculada por <b>geometría</b> (qué parte de cada fuente queda dentro)${adentro.length ? `; cargas puntuales dentro: ${adentro.join(', ')}` : ''}. El flujo se integra <b>numéricamente</b> sobre la superficie con el campo de todas las fuentes, también las de afuera. Si una carga o una línea de carga toca la superficie, el campo es singular ahí y la cuadratura pierde precisión.`,
+          texto: `Carga encerrada calculada por <b>geometría</b> (qué parte de cada fuente queda dentro)${adentro.length ? `; cargas puntuales dentro: ${adentro.join(', ')}` : ''}. El flujo se integra <b>numéricamente</b> sobre la superficie con el campo de todas las fuentes, también las de afuera, con una cuadratura adaptativa que concentra los puntos donde una línea o un anillo de carga atraviesa la superficie.`,
           datos: [`Q_{enc}=${texSI(r.qenc, 'C', 4)}`, `\\varepsilon_0=8{,}854\\times10^{-12}\\,\\mathrm{F/m}`],
           formula: '\\oint_S \\vec E\\cdot d\\vec A=\\dfrac{Q_{enc}}{\\varepsilon_0}',
           reemplazo: `\\dfrac{Q_{enc}}{\\varepsilon_0}=\\dfrac{${tex(r.qenc, 4)}}{8{,}854\\times10^{-12}}=${texSI(r.teorico, '\\mathrm{V\\cdot m}', 4)}`,
           resultado: `\\Phi=${texSI(r.flujo, '\\mathrm{V\\cdot m}', 4)}`,
-          ...(enBorde.length ? { texto: `<b>${enBorde.join(', ')} está sobre la superficie.</b> Ahí el campo es infinito y la ley de Gauss no se aplica: el flujo numérico cuenta media carga. Mueve la carga o la superficie.` } : {}),
+          ...(enBorde.length ? { texto: `<b>${enBorde.join(', ')} toca la superficie sin atravesarla</b> (una carga sobre ella o una línea tangente). Ahí el campo es infinito y la ley de Gauss no se puede comprobar: no está definido si esa carga está dentro o fuera. Mueve el objeto o la superficie.` } : {}),
           verif: enBorde.length ? undefined : {
-            etiqueta: `Verificación: flujo por cuadratura de Gauss–Legendre (${o.props.forma === 'cubo' ? '55 296' : '18 432'} puntos) frente a Q_enc/ε₀`,
-            sim: r.flujo, teo: r.teorico, unidad: 'V·m', tolerancia: 1,
+            etiqueta: `Verificación: flujo por cuadratura adaptativa de Gauss–Legendre (${fmt(r.evals, 3)} evaluaciones) frente a Q_enc/ε₀`,
+            sim: r.flujo, teo: r.teorico, unidad: 'V·m', tolerancia: 0.01,
             escala: sumaQ / EPS0, escalaNombre: 'Σ|Q|/ε₀',
           },
         });
@@ -281,13 +301,15 @@ export default {
     function abrirEjemplo(clave) {
       const e = EJEMPLOS[clave];
       doc.reemplazar(Documento.validar({ formato: 'emlab3d-lab', objetos: e.objetos }), `Ejemplo: ${e.texto}`);
-      notaEj.textContent = e.descripcion;
+      notaEj.innerHTML = textoConFormulas(e.descripcion);
+      barras.limpiarError();
       seleccionar(null);
     }
 
     // ── Reacción a los cambios del documento ──
     doc.alCambiar(() => {
       if (seleccion && !doc.obtener(seleccion)) seleccion = null;
+      barras?.limpiarError();
       sincronizar();
       lista.seleccionar(seleccion);
       editor.refrescar();
@@ -325,7 +347,7 @@ export default {
     } else {
       try { cargarInicial(desdeTexto(local), 'Inicio'); } catch {
         cargarInicial(Documento.validar({ formato: 'emlab3d-lab', objetos: EJEMPLOS.dipolo.objetos }), 'Inicio');
-        notaEj.textContent = EJEMPLOS.dipolo.descripcion;
+        notaEj.innerHTML = textoConFormulas(EJEMPLOS.dipolo.descripcion);
       }
     }
     editor.mostrar(null);

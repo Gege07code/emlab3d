@@ -66,7 +66,7 @@ export function crearEditor(contenedor, doc) {
   contenedor.classList.add('lab-editor');
   let id = null;
   function campoNumero(clave, valor, factor, sufijo = '', i = null) {
-    return `<input class="lab-num" data-clave="${clave}"${i !== null ? ` data-i="${i}"` : ''} value="${fmt(valor / factor, 5)}" inputmode="decimal" aria-label="${clave}${sufijo}">`;
+    return `<input class="lab-num" data-clave="${clave}"${i !== null ? ` data-i="${i}"` : ''} value="${fmt(valor / factor, 6)}" inputmode="decimal" aria-label="${clave}${sufijo}">`;
   }
   function dibujar() {
     const o = id && doc.obtener(id);
@@ -181,5 +181,10 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
     aviso?.(`${o.id} creado · arrástralo en el visor (Mayús: en vertical)`);
     alCrear(o.id);
   });
-  return { caja, mensaje, destruir() { clearTimeout(tMsg); caja.remove(); } };
+  return {
+    caja, mensaje,
+    /** Borra un mensaje de error pendiente (se llama con cada cambio del experimento). */
+    limpiarError() { if (msg.classList.contains('error')) { msg.classList.remove('visible', 'error'); clearTimeout(tMsg); } },
+    destruir() { clearTimeout(tMsg); caja.remove(); },
+  };
 }

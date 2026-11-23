@@ -517,8 +517,8 @@ kbd { font: 600 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--bo
 .lab-prop label { font-size: 12px; color: var(--tinta-2); }
 .lab-val { display: flex; align-items: center; gap: 6px; }
 .lab-vec { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--tinta-3); }
-.lab-num { width: 82px; height: 26px; border: 1px solid var(--borde); border-radius: var(--r); padding: 0 6px; text-align: right; background: var(--sup); color: var(--tinta); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.lab-vec .lab-num { width: 64px; }
+.lab-num { width: 92px; height: 26px; border: 1px solid var(--borde); border-radius: var(--r); padding: 0 6px; text-align: right; background: var(--sup); color: var(--tinta); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.lab-vec .lab-num { width: 74px; }
 .lab-num.mal { border-color: var(--alerta); }
 .lab-val select { height: 26px; border: 1px solid var(--borde); border-radius: var(--r); background: var(--sup); color: var(--tinta); font: inherit; font-size: 12.5px; }
 .lab-uni { font-size: 12px; color: var(--tinta-3); }

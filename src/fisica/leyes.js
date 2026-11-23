@@ -83,6 +83,146 @@ export function flujoSuperficie(campo, sup, res = 64) {
   throw new Error(`Superficie desconocida: ${sup.tipo}`);
 }
 
+// ───────────── Flujo con cuadratura ADAPTATIVA ─────────────
+// Cuando una línea o un anillo de carga atraviesa la superficie, el campo crece como 1/ρ cerca del
+// punto de cruce. La singularidad es integrable, pero una regla fija converge muy lento (0,8 % con
+// 64 nodos). Aquí el dominio de parámetros se divide en parches; cada parche se integra con
+// Gauss–Legendre 4×4 y con sus 4 hijos, y solo se subdividen los parches donde las dos estimaciones
+// difieren más que su parte de la tolerancia. Así los nodos se concentran solos cerca de los cruces.
+
+const GL4 = gaussLegendre(4);
+
+function integrarParche(g, u0, u1, v0, v1) {
+  const hu = (u1 - u0) / 2, hv = (v1 - v0) / 2, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  let s = 0;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const v = g(cu + hu * GL4.x[i], cv + hv * GL4.x[j]);
+      if (isFinite(v)) s += GL4.w[i] * GL4.w[j] * v;   // un nodo justo sobre una carga lineal: medida cero
+    }
+  }
+  return s * hu * hv;
+}
+
+/**
+ * ∬ g(u, v) du dv sobre [u0,u1]×[v0,v1], adaptativo GLOBAL: siempre se subdivide el parche con el
+ * mayor error estimado (|estimación con 4 hijos − estimación del parche|), hasta que la suma de los
+ * errores baje de `tol` o se agote `contador.max`. Así el esfuerzo se concentra en las singularidades.
+ */
+function integrarAdaptativo(g, u0, u1, v0, v1, tol, contador, nu = 1, nv = 1) {
+  const monticulo = [];                       // montículo binario por error (el mayor arriba)
+  const subir = (i) => { while (i > 0) { const p = (i - 1) >> 1; if (monticulo[p].err >= monticulo[i].err) break; [monticulo[p], monticulo[i]] = [monticulo[i], monticulo[p]]; i = p; } };
+  const bajar = (i) => {
+    for (;;) {
+      const l = 2 * i + 1, r = l + 1; let m = i;
+      if (l < monticulo.length && monticulo[l].err > monticulo[m].err) m = l;
+      if (r < monticulo.length && monticulo[r].err > monticulo[m].err) m = r;
+      if (m === i) return;
+      [monticulo[m], monticulo[i]] = [monticulo[i], monticulo[m]]; i = m;
+    }
+  };
+  let total = 0, errTotal = 0;
+  const agregar = (a, b, c, d, I0) => {
+    const mu = (a + b) / 2, mv = (c + d) / 2;
+    const hijos = [[a, mu, c, mv], [mu, b, c, mv], [a, mu, mv, d], [mu, b, mv, d]];
+    const Ih = hijos.map((h) => integrarParche(g, ...h));
+    contador.evals += 64;
+    const I1 = Ih[0] + Ih[1] + Ih[2] + Ih[3];
+    const nodo = { hijos, Ih, I1, err: Math.abs(I1 - I0) };
+    total += I1; errTotal += nodo.err;
+    monticulo.push(nodo); subir(monticulo.length - 1);
+  };
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const a = u0 + ((u1 - u0) * i) / nu, b = u0 + ((u1 - u0) * (i + 1)) / nu;
+      const c = v0 + ((v1 - v0) * j) / nv, d = v0 + ((v1 - v0) * (j + 1)) / nv;
+      contador.evals += 16;
+      agregar(a, b, c, d, integrarParche(g, a, b, c, d));
+    }
+  }
+  const minimo = 1e-9 * (u1 - u0);            // no se subdivide por debajo de este tamaño
+  while (errTotal > tol && contador.evals < contador.max && monticulo.length) {
+    const peor = monticulo[0];
+    const ultimo = monticulo.pop();
+    if (monticulo.length) { monticulo[0] = ultimo; bajar(0); }
+    if (peor.hijos[0][1] - peor.hijos[0][0] < minimo) { peor.err = 0; continue; }   // ya es diminuto: se acepta
+    total -= peor.I1; errTotal -= peor.err;
+    peor.hijos.forEach((h, k) => agregar(...h, peor.Ih[k]));
+  }
+  return total;
+}
+
+/**
+ * Φ = ∯ F·n dA con cuadratura adaptativa (ver arriba). `tolRel` es relativa a `escala`
+ * (por ejemplo Σ|Q|/ε₀). Devuelve { flujo, evals }.
+ */
+export function flujoAdaptativo(campo, sup, { escala = 1, tolRel = 1e-7, maxEvals = 400000 } = {}) {
+  const F = [0, 0, 0];
+  const contador = { evals: 0, max: maxEvals };
+  const tol = tolRel * escala;
+  let flujo = 0;
+  if (sup.tipo === 'esfera') {
+    // parámetros u = cos θ ∈ [−1, 1] y φ ∈ [0, 2π]: dA = r² du dφ (sin singularidad en los polos)
+    const r = sup.r;
+    const g = (u, ph) => {
+      const st = Math.sqrt(Math.max(0, 1 - u * u));
+      const nx = st * Math.cos(ph), ny = st * Math.sin(ph), nz = u;
+      campo(sup.c[0] + r * nx, sup.c[1] + r * ny, sup.c[2] + r * nz, F);
+      return (F[0] * nx + F[1] * ny + F[2] * nz) * r * r;
+    };
+    flujo = integrarAdaptativo(g, -1, 1, 0, 2 * Math.PI, tol, contador, 4, 8);
+  } else if (sup.tipo === 'cubo') {
+    const a = sup.lado / 2;
+    for (let eje = 0; eje < 3; eje++) {
+      const e1 = (eje + 1) % 3, e2 = (eje + 2) % 3;
+      for (const signo of [-1, 1]) {
+        const P = [0, 0, 0];
+        const g = (s, t) => {
+          P[eje] = sup.c[eje] + signo * a; P[e1] = sup.c[e1] + s; P[e2] = sup.c[e2] + t;
+          campo(P[0], P[1], P[2], F);
+          return signo * F[eje];
+        };
+        flujo += integrarAdaptativo(g, -a, a, -a, a, tol / 6, contador, 2, 2);
+      }
+    }
+  } else throw new Error(`Superficie desconocida: ${sup.tipo}`);
+  return { flujo, evals: contador.evals, agotado: contador.evals > contador.max };
+}
+
+/** Distancia con signo a la superficie (negativa dentro). */
+function distanciaConSigno(sup, p) {
+  if (sup.tipo === 'esfera') return Math.hypot(p[0] - sup.c[0], p[1] - sup.c[1], p[2] - sup.c[2]) - sup.r;
+  return Math.max(Math.abs(p[0] - sup.c[0]), Math.abs(p[1] - sup.c[1]), Math.abs(p[2] - sup.c[2])) - sup.lado / 2;
+}
+
+/**
+ * ¿La fuente TOCA la superficie sin atravesarla (tangente) o una carga puntual está sobre ella?
+ * Ahí el campo es infinito en la propia superficie y la ley de Gauss no se puede comprobar.
+ * Se muestrea la fuente y se busca un punto a menos de `tol` de la superficie que no sea un cruce.
+ */
+export function tocaSuperficie(sup, f, tol = 2e-4) {
+  if (f.tipo === 'puntual') return Math.abs(distanciaConSigno(sup, f.p)) < tol;
+  const N = 2000, pts = [];
+  if (f.tipo === 'segmento') {
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push([0, 1, 2].map((k) => f.a[k] + t * (f.b[k] - f.a[k]))); }
+  } else if (f.tipo === 'anillo') {
+    const { u, v } = basePerpendicular(f.n);
+    for (let i = 0; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N, ca = f.R * Math.cos(a), sa = f.R * Math.sin(a);
+      pts.push([0, 1, 2].map((k) => f.c[k] + ca * u[k] + sa * v[k]));
+    }
+  } else return false;
+  const d = pts.map((p) => distanciaConSigno(sup, p));
+  for (let i = 0; i < d.length; i++) {
+    if (Math.abs(d[i]) >= tol) continue;
+    // cerca de la superficie: si a ambos lados (a ±2 % del recorrido) la fuente queda del mismo lado, es tangente
+    const k = Math.max(1, Math.round(N * 0.02));
+    const antes = d[Math.max(0, i - k)], despues = d[Math.min(d.length - 1, i + k)];
+    if (Math.sign(antes) === Math.sign(despues) || Math.abs(antes) < tol || Math.abs(despues) < tol) return true;
+  }
+  return false;
+}
+
 // ───────────── Carga encerrada (geometría pura) ─────────────
 
 /** ¿El punto p está dentro de la superficie? */
@@ -161,6 +301,19 @@ export function cargaEncerrada(fuentes, sup) {
     else if (f.tipo === 'anillo') q += cargaFuente(f) * fraccionAnillo(sup, f);
   }
   return q;
+}
+
+/**
+ * Ley de Gauss con cuadratura adaptativa (la que usa el laboratorio).
+ * Devuelve { flujo, qenc, teorico, evals, tocan } donde `tocan` son los índices de las fuentes
+ * que tocan la superficie sin atravesarla (ahí no se puede comprobar la ley).
+ */
+export function leyDeGaussAdaptativa(campo, fuentes, sup, { tolRel = 1e-6, maxEvals = 300000 } = {}) {
+  const escala = fuentes.reduce((s, f) => s + Math.abs(cargaFuente(f)), 0) / EPS0 || 1;
+  const { flujo, evals, agotado } = flujoAdaptativo(campo, sup, { escala, tolRel, maxEvals });
+  const qenc = cargaEncerrada(fuentes, sup);
+  const tocan = fuentes.map((f, i) => (tocaSuperficie(sup, f) ? i : -1)).filter((i) => i >= 0);
+  return { flujo, qenc, teorico: qenc / EPS0, evals, agotado, tocan };
 }
 
 /** Comparación completa de la ley de Gauss: { flujo, qenc, teorico = qenc/ε₀ }. */

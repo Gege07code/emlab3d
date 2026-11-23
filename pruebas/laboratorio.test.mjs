@@ -4,7 +4,7 @@
 // Uso: node pruebas/laboratorio.test.mjs
 
 import { elipticas, campoFuentes, potencialFuentes, cargaFuente, discretizar } from '../src/fisica/cargas3d.js';
-import { gaussLegendre, flujoSuperficie, cargaEncerrada, leyDeGauss } from '../src/fisica/leyes.js';
+import { gaussLegendre, flujoSuperficie, cargaEncerrada, leyDeGauss, leyDeGaussAdaptativa, tocaSuperficie } from '../src/fisica/leyes.js';
 import { K, EPS0 } from '../src/fisica/constantes.js';
 
 let fallas = 0;
@@ -103,6 +103,32 @@ const campo = (x, y, z, o) => campoFuentes(fuentes, x, y, z, o);
   const f = [{ tipo: 'puntual', p: [0.2, 0, 0], q: 1e-9 }];
   const fl = flujoSuperficie((x, y, z, o) => campoFuentes(f, x, y, z, o), { tipo: 'esfera', c: [0, 0, 0], r: 0.05 }, 64);
   verificar('Carga fuera: |Φ| ≪ q/ε₀ (1 + |Φ|ε₀/q ≈ 1)', 1 + Math.abs(fl) * EPS0 / 1e-9, 1, 1e-8);
+}
+
+// ── Cuadratura adaptativa: líneas y anillos que cruzan la superficie (revisión del 23/11) ──
+{
+  // caso de lab_comandos.png: q1 = 5 nC, q2 = −3 nC, anillo A1 y segmento s1 de (−8; 2; 0) a (8; 2; 0) cm
+  const F = [
+    { tipo: 'puntual', p: [-0.03, 0, 0], q: 5e-9 }, { tipo: 'puntual', p: [0.03, 0, 0], q: -3e-9 },
+    { tipo: 'anillo', c: [0, 0, 0.04], n: [0, 0, 1], R: 0.03, lambda: 10e-9 },
+    { tipo: 'segmento', a: [-0.08, 0.02, 0], b: [0.08, 0.02, 0], lambda: -15e-9 },
+  ];
+  const cF = (x, y, z, o) => campoFuentes(F, x, y, z, o);
+  const casos = [
+    ['G2: esfera de 6 cm cortada por s1 y por A1', { tipo: 'esfera', c: [0, 0, 0], r: 0.06 }],
+    ['Cubo de 7 cm cortado por s1', { tipo: 'cubo', c: [0.01, 0, 0.01], lado: 0.07 }],
+    ['Esfera que corta el anillo en dos puntos', { tipo: 'esfera', c: [0.03, 0, 0.04], r: 0.025 }],
+  ];
+  for (const [n, sup] of casos) {
+    const g = leyDeGaussAdaptativa(cF, F, sup);
+    verificar(`Adaptativa: ${n}`, g.flujo, g.teorico, 0.01);
+  }
+  // G1 (2 cm en q1) queda tangente a s1: la ley no se puede comprobar y hay que avisarlo
+  const G1 = { tipo: 'esfera', c: [-0.03, 0, 0], r: 0.02 };
+  const tangente = tocaSuperficie(G1, F[3]), cruza = tocaSuperficie({ tipo: 'esfera', c: [0, 0, 0], r: 0.06 }, F[3]);
+  verificar('Segmento tangente a G1: se detecta (1 = sí)', tangente ? 1 : 0, 1, 0);
+  verificar('Segmento que cruza G2: no es tangente (1 + 0)', 1 + (cruza ? 1 : 0), 1, 0);
+  verificar('Carga sobre la superficie: se detecta (1 = sí)', tocaSuperficie(G1, { tipo: 'puntual', p: [-0.01, 0, 0], q: 1e-9 }) ? 1 : 0, 1, 0);
 }
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodas las pruebas del laboratorio pasaron');

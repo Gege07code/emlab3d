@@ -251,7 +251,7 @@ app.alCargar = (def, opciones) => {
   const grupo = GRUPOS.find((g) => g.id === def.grupo);
   const ej = opciones.ejercicio;
   $('.ruta').innerHTML = def.id === 'inicio' ? '' : `${grupo?.titulo ?? ''}${HERR.flecha}<b>${def.corto}</b>${ej ? `${HERR.flecha}<b>${ej}</b>` : ''}`;
-  $('.e-escena').textContent = def.id === 'inicio' ? '' : `${def.corto}${ej ? ` · ejercicio ${ej}` : ''}`;
+  $('.e-escena').textContent = def.id === 'inicio' ? '' : `${def.id === 'lab' ? 'Laboratorio libre · ' : ''}${def.corto}${ej ? ` · ejercicio ${ej}` : ''}`;
 };
 
 tema.alCambiar(() => {

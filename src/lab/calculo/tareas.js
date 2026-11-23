@@ -3,7 +3,7 @@
 // También se prueban con Node. Todo en SI.
 
 import { campoFuentes, cargaFuente, basePerpendicular } from '../../fisica/cargas3d.js';
-import { leyDeGauss } from '../../fisica/leyes.js';
+import { leyDeGaussAdaptativa } from '../../fisica/leyes.js';
 import { trazarLinea, puntosFibonacci } from '../../fisica/integradores.js';
 
 /** Distancia de un punto a una fuente (a su punto, a su segmento o a su alambre). */
@@ -102,14 +102,14 @@ export function lineasDeCampo(fuentes, op = {}) {
 }
 
 /** Ley de Gauss en vivo para una superficie del documento. */
-export function gauss(fuentes, sup, res = 64) {
-  return leyDeGauss((x, y, z, o) => campoFuentes(fuentes, x, y, z, o), fuentes, sup, res);
+export function gauss(fuentes, sup) {
+  return leyDeGaussAdaptativa((x, y, z, o) => campoFuentes(fuentes, x, y, z, o), fuentes, sup);
 }
 
 /** Punto de entrada común (Worker o hilo principal). */
 export function ejecutarTarea(tarea, datos) {
   if (tarea === 'lineas') return lineasDeCampo(datos.fuentes, datos.opciones);
-  if (tarea === 'gauss') return datos.superficies.map((s) => ({ id: s.id, ...gauss(datos.fuentes, s.sup, datos.res) }));
+  if (tarea === 'gauss') return datos.superficies.map((s) => ({ id: s.id, ...gauss(datos.fuentes, s.sup) }));
   throw new Error(`Tarea desconocida: ${tarea}`);
 }
 
