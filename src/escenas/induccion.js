@@ -59,15 +59,18 @@ function crearIman(ctx) {
     { color: '#fbbf24', texto: 'Corriente inducida' }, { color: '#a78bfa', texto: 'B inducido (Lenz)' },
   ]);
 
-  const conf = { N: 200, Rc: 2, R: 20, Br: 1.2, a: 0.8, Lm: 4, masa: 20, movimiento: 'caer', abierto: false, escalaT: 0.15, z0: 9 };
+  const conf = { N: 200, Rc: 2, R: 20, Br: 1.2, a: 0.8, Lm: 4, masa: 20, movimiento: 'oscilar', abierto: false, escalaT: 0.25, z0: 9 };
   // ── Modelo físico del imán: N_eq espiras de corriente superficial K = M = Br/μ0 ──
   let condIman, tablaPhi, dzT, zMinT, Lbob;
   const estado = { z: conf.z0, v: 0, I: 0, t: 0, Q: 0, Emec0: 0 };
   const series = { phi: new SerieTiempo(900), eps: new SerieTiempo(900), I: new SerieTiempo(900), z: new SerieTiempo(900) };
 
+  // El campo del imán es proporcional a Br: el modelo (corrientes, tabla Φ(z) y líneas) se calcula
+  // UNA sola vez para Br = 1 T y después se escala. Antes se recalculaba todo en cada movimiento de
+  // los deslizadores Br y N (≈ 850 ms cada vez) y la escena se trababa.
   function construirModelo() {
     const a = conf.a * CM, Lm = conf.Lm * CM;
-    const M = conf.Br / MU0;           // magnetización [A/m]
+    const M = 1 / MU0;                 // magnetización [A/m] para Br = 1 T
     const nAn = 16;                     // anillos de corriente equivalentes
     const Ianillo = (M * Lm) / nAn;
     const partes = [];
@@ -88,14 +91,18 @@ function crearIman(ctx) {
       for (const f of [-0.33, 0, 0.33]) s += flujoPorCirculacion(condIman, puntosEspira(Rc, -zrel + f * largoBob, 40));
       tablaPhi[i] = s / 3;
     }
-    // inductancia de la bobina corta (fórmula de Wheeler)
+    calcularL();
+  }
+  /** Inductancia de la bobina corta (fórmula de Wheeler): solo depende de N. */
+  function calcularL() {
+    const Rc = conf.Rc * CM, largoBob = 1.6 * CM;
     Lbob = (MU0 * conf.N ** 2 * Math.PI * Rc * Rc) / (largoBob + 0.9 * Rc);
   }
   const phiEn = (z) => {
     const u = (z - zMinT) / dzT;
     const i = Math.max(0, Math.min(tablaPhi.length - 2, Math.floor(u)));
     const f = Math.max(0, Math.min(1, u - i));
-    return tablaPhi[i] * (1 - f) + tablaPhi[i + 1] * f;
+    return conf.Br * (tablaPhi[i] * (1 - f) + tablaPhi[i + 1] * f);
   };
   const dphiEn = (z) => (phiEn(z + dzT) - phiEn(z - dzT)) / (2 * dzT);
 
@@ -122,6 +129,8 @@ function crearIman(ctx) {
   etqBomb.position.set(conf.Rc + 3, 0, -0.8);
   raiz.add(iman, bobina, corrBob, flechaInd, foco, bombilla, etqBomb);
 
+  let listaLineas = [];
+  const colorearLineas = () => lineasIman.fijar(listaLineas, (m) => rampaB(escalaLog(m * conf.Br, 1e-4, 0.5)), { cada: 3, tamPunta: 1 });
   function construirVisual() {
     const a = conf.a, Lm = conf.Lm;
     mitadN.scale.set(a, a, Lm / 2); mitadN.position.z = Lm / 4;
@@ -142,8 +151,11 @@ function crearIman(ctx) {
         lista.push({ puntos: inv.concat(ida.puntos.slice(3)), magnitudes: vuelta.magnitudes.slice().reverse().concat(ida.magnitudes) });
       }
     }
-    lineasIman.fijar(lista, (m) => rampaB(escalaLog(m, 1e-4, 0.5)), { cada: 3, tamPunta: 1 });
-    // bobina
+    listaLineas = lista;
+    colorearLineas();
+    construirBobina();
+  }
+  function construirBobina() {
     for (const c of [...bobina.children]) { c.geometry.dispose(); bobina.remove(c); }
     const vueltasVis = Math.min(14, Math.max(4, Math.round(conf.N / 25)));
     const pts = puntosSolenoide(conf.Rc, 1.6, vueltasVis, 36);
@@ -158,16 +170,26 @@ function crearIman(ctx) {
 
   // ── Panel ──
   const sM = panel.seccion('Movimiento del imán');
-  sM.selector({ opciones: [{ valor: 'caer', texto: 'Dejar caer' }, { valor: 'oscilar', texto: 'Oscilar' }, { valor: 'manual', texto: 'Arrastrar' }],
-    valor: conf.movimiento, alCambiar: (v) => { conf.movimiento = v; reiniciar(); } });
-  sM.botones([{ texto: 'Soltar el imán', tipo: 'prim', alHacerClic: () => { reiniciar(); estado.suelto = true; } }, { texto: 'Subirlo', alHacerClic: () => reiniciar() }]);
+  sM.selector({ opciones: [{ valor: 'oscilar', texto: 'Oscila' }, { valor: 'caer', texto: 'Cae' }, { valor: 'manual', texto: 'Arrastrar' }],
+    valor: conf.movimiento, alCambiar: (v) => { conf.movimiento = v; reiniciar(); ajustarControles(); } });
+  const [btSoltar] = sM.botones([{ texto: 'Soltar el imán', tipo: 'prim', alHacerClic: () => { reiniciar(); estado.suelto = true; } }, { texto: 'Subirlo', alHacerClic: () => reiniciar() }]);
+  const notaMov = sM.nota('');
   sM.deslizador({ etiqueta: 'Velocidad de la simulación', min: 0.02, max: 1, valor: conf.escalaT, log: true, formato: (v) => `×${fmt(v, 2)}`, alCambiar: (v) => { conf.escalaT = v; } });
-  sM.deslizador({ etiqueta: 'Masa del imán', min: 5, max: 200, valor: conf.masa, log: true, unidad: 'g', alCambiar: (v) => { conf.masa = v; } });
-  sM.deslizador({ etiqueta: 'Remanencia del imán Br', min: 0.1, max: 1.4, paso: 0.01, valor: conf.Br, unidad: 'T', alCambiar: (v) => { conf.Br = v; construirModelo(); construirVisual(); reiniciar(); } });
+  const sMasa = sM.deslizador({ etiqueta: 'Masa del imán (al caer)', min: 5, max: 200, valor: conf.masa, log: true, unidad: 'g', alCambiar: (v) => { conf.masa = v; } });
+  sM.deslizador({ etiqueta: 'Remanencia del imán Br', min: 0.1, max: 1.4, paso: 0.01, valor: conf.Br, unidad: 'T', alCambiar: (v) => { conf.Br = v; colorearLineas(); } });
   const sB = panel.seccion('Bobina y circuito');
-  sB.deslizador({ etiqueta: 'Número de vueltas N', min: 10, max: 1000, paso: 1, valor: conf.N, log: true, alCambiar: (v) => { conf.N = Math.round(v); construirModelo(); construirVisual(); } });
-  sB.deslizador({ etiqueta: 'Resistencia R', min: 0.5, max: 500, valor: conf.R, log: true, unidad: 'Ω', alCambiar: (v) => { conf.R = v; } });
+  sB.deslizador({ etiqueta: 'Número de vueltas N', min: 10, max: 1000, paso: 1, valor: conf.N, log: true, alCambiar: (v) => { conf.N = Math.round(v); calcularL(); construirBobina(); } });
+  sB.deslizador({ etiqueta: 'Resistencia R (la bombilla)', min: 0.5, max: 500, valor: conf.R, log: true, unidad: 'Ω', alCambiar: (v) => { conf.R = v; } });
   sB.interruptor({ etiqueta: 'Circuito abierto (sin corriente)', valor: false, alCambiar: (v) => { conf.abierto = v; } });
+  sB.nota('Más vueltas o un imán más fuerte dan más fem; menos resistencia, más corriente (la bombilla brilla más) y más frenado. Con el circuito abierto hay fem pero no corriente.');
+  function ajustarControles() {
+    const cae = conf.movimiento === 'caer';
+    btSoltar.parentElement.hidden = !cae;
+    sMasa.el.hidden = !cae;
+    notaMov.innerHTML = cae ? 'El imán cae por la bobina y la corriente inducida lo frena (ley de Lenz). Con poca resistencia cae más lento.'
+      : conf.movimiento === 'oscilar' ? 'El imán entra y sale de la bobina: mira los dos pulsos opuestos de ε en las gráficas.'
+        : 'Arrastra el imán hacia arriba y hacia abajo con el ratón.';
+  }
   const lec = sB.lecturas([
     { id: 'z', etiqueta: 'Posición del imán z', unidad: 'm' },
     { id: 'v', etiqueta: 'Velocidad v', unidad: 'm/s' },
@@ -239,8 +261,11 @@ function crearIman(ctx) {
     iman.position.z = estado.z;
     lec.fijar('z', estado.z * CM); lec.fijar('v', estado.v); lec.fijar('phi', estado.phi ?? 0);
     lec.fijar('eps', estado.eps ?? 0); lec.fijar('I', estado.I); lec.fijar('F', Math.abs(estado.F ?? 0)); lec.fijar('L', Lbob);
-    gPhi.serie('NΦ(t)', series.phi.datos, { color: '#38bdf8' });
-    gEps.serie('ε(t)', series.eps.datos, { color: '#fbbf24' });
+    tGraf += 1;
+    if (tGraf % 4 === 0) {
+      gPhi.serie('NΦ(t)', series.phi.datos, { color: '#38bdf8' });
+      gEps.serie('ε(t)', series.eps.datos, { color: '#fbbf24' });
+    }
     // corriente visual y Lenz
     const Imax = (conf.N * 0.02 * 2) / conf.R;
     const t = Math.min(1, Math.abs(estado.I) / Imax);
@@ -280,9 +305,11 @@ function crearIman(ctx) {
     cuaderno.mostrar(bl);
   }
 
+  let tGraf = 0;
   construirModelo();
   construirVisual();
   reiniciar();
+  ajustarControles();
 
   return {
     actualizar(dt) {
@@ -387,6 +414,8 @@ function crearEspira(ctx, esEj) {
 
   // ── Ejercicio guiado P2-4 ──
   const apagar = () => { reiniciar(); est.activo = true; };
+  // al abrir la escena el campo se apaga solo (así se ve la corriente inducida sin tocar nada)
+  setTimeout(() => { if (!est.activo && est.t === 0) apagar(); }, 900);
   const vistaE = [[10, -14, 9], [0, 0, 0]];
   const pasos = esEj ? [
     {
@@ -458,7 +487,7 @@ function crearEspira(ctx, esEj) {
           formula: Rv() === 0
             ? 'L\\frac{dI}{dt}=\\frac{\\pi a^2B_0}{\\tau}e^{-t/\\tau}\\;\\Rightarrow\\;I(t)=\\frac{\\pi a^2B_0}{L}\\left(1-e^{-t/\\tau}\\right)'
             : 'L\\frac{dI}{dt}+RI=\\frac{\\pi a^2B_0}{\\tau}e^{-t/\\tau}\\;\\Rightarrow\\;I(t)=\\frac{\\pi a^2B_0}{R\\tau-L}\\left(e^{-t/\\tau}-e^{-Rt/L}\\right)',
-          resultado: `I(${fmtSI(est.t, 's', 3).replace(',', '{,}').replace(/\s/g, '\\,')})=${texSI(Ianal(est.t), 'A', 4)}`,
+          resultado: `I(${texSI(est.t, 's', 3)})=${texSI(Ianal(est.t), 'A', 4)}`,
           verif: est.t > 0 ? { etiqueta: 'Verificación: integración RK4 vs solución analítica', sim: est.I, teo: Ianal(est.t), unidad: 'A', tolerancia: 0.5 } : undefined,
         },
         {
