@@ -28,7 +28,7 @@ export class Interaccion {
    */
   agregar(obj, op = {}) { this.objetos.push({ obj, op }); }
   quitar(obj) { this.objetos = this.objetos.filter((o) => o.obj !== obj); }
-  limpiar() { this.objetos = []; this.arrastrando = null; this.alClicVacio = null; }
+  limpiar() { this.objetos = []; this.arrastrando = null; this.alClicVacio = null; this.sobre = null; }
 
   actualizarPuntero(e) {
     const r = this.app.renderer.domElement.getBoundingClientRect();
@@ -92,6 +92,9 @@ export class Interaccion {
       this.actualizarPuntero(e);
       const m = this.objetos.length ? this.buscar() : null;
       this.app.renderer.domElement.style.cursor = m ? 'grab' : '';
+      // resaltado: el objeto bajo el puntero recibe alPasar(true) y el anterior, alPasar(false)
+      const nuevo = m?.o ?? null;
+      if (nuevo !== this.sobre) { this.sobre?.op.alPasar?.(false); nuevo?.op.alPasar?.(true); this.sobre = nuevo; }
       return;
     }
     this.actualizarPuntero(e);

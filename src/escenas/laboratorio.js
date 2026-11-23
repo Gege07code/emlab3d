@@ -21,7 +21,7 @@ import { Calculador } from '../lab/calculo/cliente.js';
 import { campoFuentes, potencialFuentes, cargaFuente } from '../fisica/cargas3d.js';
 import { dentro } from '../fisica/leyes.js';
 import { EPS0 } from '../fisica/constantes.js';
-import { LineasCampo } from '../visual/campos.js';
+import { LineasCampo, FlujoParticulas } from '../visual/campos.js';
 import * as THREE from 'three';
 import { escalaLog, escalaLogSigno, mapaCalor, mapaDivergente } from '../visual/colores.js';
 import { marcasLog, marcasLogSigno } from '../nucleo/barracolor.js';
@@ -70,7 +70,7 @@ export default {
     const doc = new Documento();
     const din = new Dinamica(doc);      // lo que cambia con el tiempo (no se guarda en el documento)
     const calc = new Calculador();
-    const conf = { lineas: true, densidad: 6, nombres: true, equipot: false, lineasB: true, densidadB: 8 };
+    const conf = { lineas: true, densidad: 6, nombres: true, equipot: false, lineasB: true, densidadB: 8, flujo: true };
     let seleccion = null;
     let gaussRes = new Map();         // id → { flujo, qenc, teorico } (llega del Worker)
 
@@ -99,7 +99,7 @@ export default {
     const gPhi = panel.seccion('Inducción: flujo Φ(t)').grafica({ alto: 140, ejeX: { etiqueta: 't [s]' }, ejeY: { etiqueta: 'Φ', unidad: 'Wb' } });
     const gFem = panel.seccion('Inducción: FEM ε(t) = −dΦ/dt').grafica({ alto: 140, ejeX: { etiqueta: 't [s]' }, ejeY: { etiqueta: 'ε', unidad: 'V' }, simetricaY: true });
     const gEn = panel.seccion('Energía de las partículas').grafica({ alto: 140, ejeX: { etiqueta: 't simulado [s]' }, ejeY: { etiqueta: 'E', unidad: 'J' } });
-    const sEj = panel.seccion('Ejemplos para empezar');
+    const sEj = panel.seccion('Ejemplos');
     sEj.botones(Object.entries(EJEMPLOS).map(([k, e]) => ({ texto: e.texto, alHacerClic: () => abrirEjemplo(k) })));
     const notaEj = sEj.nota('');
     const sVis = panel.seccion('Vista', { abierta: false });
@@ -107,6 +107,7 @@ export default {
     sVis.deslizador({ etiqueta: 'Líneas por nC (regla de Faraday)', min: 2, max: 14, paso: 1, valor: conf.densidad, alCambiar: (v) => { conf.densidad = v; pedirLineas(); } });
     sVis.interruptor({ etiqueta: 'Líneas de campo B', valor: conf.lineasB, alCambiar: (v) => { conf.lineasB = v; lineasB.visible = v; if (v) pedirLineasB(); } });
     sVis.deslizador({ etiqueta: 'Líneas de B por circuito', min: 3, max: 16, paso: 1, valor: conf.densidadB, alCambiar: (v) => { conf.densidadB = v; pedirLineasB(); } });
+    sVis.interruptor({ etiqueta: 'Partículas que recorren las líneas', valor: conf.flujo, alCambiar: (v) => { conf.flujo = v; } });
     sVis.interruptor({ etiqueta: 'Nombres de los objetos', valor: conf.nombres, alCambiar: (v) => { conf.nombres = v; sincronizar(); } });
     sVis.interruptor({ etiqueta: 'Superficies equipotenciales 3D', valor: conf.equipot, alCambiar: (v) => { conf.equipot = v; grupoEquipot.visible = v; if (v) pedirEquipot(); } });
     const notaEquipot = sVis.nota('');
@@ -115,6 +116,10 @@ export default {
 
     // ── 3D ──
     const lineas = new LineasCampo({ ancho: 2, puntas: true });
+    // partículas que recorren las líneas en el sentido del campo (se ve hacia dónde apunta E o B)
+    const flujoE = new FlujoParticulas(1600, { tam: 1, escala: 240 });
+    const flujoB = new FlujoParticulas(1600, { tam: 1, escala: 240 });
+    raiz.add(flujoE, flujoB);
     const lineasB = new LineasCampo({ ancho: 2, puntas: true });
     raiz.add(lineasB);
     raiz.add(lineas);
@@ -150,6 +155,7 @@ export default {
         },
         alSoltar: () => doc.cerrarGrupo(),
         alClic: () => seleccionar(o.id),
+        alPasar: (s) => { const h = v.arrastre ?? v.grupo; h.scale.setScalar(s ? (v.arrastre ? 1.35 : 1.08) : 1); },
       });
       vistas.set(o.id, v);
       return v;
@@ -215,6 +221,7 @@ export default {
           l.push({ puntos: P.subarray(a * 3, b * 3), magnitudes: r.magnitudes.subarray(a, b) });
         }
         lineas.fijar(l, (m) => rampaE(escalaLog(m, 3e2, 3e5)), { cada: 2.4, tamPunta: 1.1 });
+        flujoE.fijarCaminos(l, { densidad: 0.5, colorFn: (t) => rampaE(0.5 + 0.5 * t), vmin: 3e2, vmax: 3e5 });
       });
 
     const pedirLineasB = enSerie('lineasB', 'lineasB',
@@ -229,6 +236,7 @@ export default {
         const orden = Array.from(r.magnitudes).filter((x) => x > 0).sort((a, b) => a - b);
         const bmin = orden[Math.floor(orden.length * 0.1)] || 1e-7, bmax = orden[Math.floor(orden.length * 0.95)] || 1e-3;
         lineasB.fijar(l, (m) => rampaB(escalaLog(m, bmin, bmax)), { cada: 2.4, tamPunta: 1.1 });
+        flujoB.fijarCaminos(l, { densidad: 0.5, colorFn: (t) => rampaB(0.5 + 0.5 * t), vmin: bmin, vmax: bmax, cerradas: true });
       });
 
     // mapas de los planos de corte: se normalizan con la misma escala que la barra de colores
@@ -530,6 +538,14 @@ export default {
       notaEj.innerHTML = textoConFormulas(e.descripcion);
       barras.limpiarError();
       seleccionar(null);
+      encuadrar();
+    }
+    /** Lleva la cámara (con una transición suave) a una vista que muestre todos los objetos. */
+    function encuadrar() {
+      let m = 0.04;
+      for (const o of doc.objetos) if (o.visible) m = Math.max(m, ...TIPOS[o.tipo].posicion(o).map(Math.abs));
+      const r = Math.min(0.25, m + 0.05) * CM;
+      app.irA([0.55 * r, -1.75 * r, 1.15 * r], [0, 0, 0], 1.1);
     }
 
     // ── Reacción a los cambios del documento ──
@@ -544,7 +560,7 @@ export default {
       pedirLineas();
       pedirGauss();
       pedirMedidas();
-      if (doc.circuitos().length) pedirLineasB(); else lineasB.fijar([], () => [0, 0, 0]);
+      if (doc.circuitos().length) pedirLineasB(); else { lineasB.fijar([], () => [0, 0, 0]); flujoB.fijarCaminos([]); }
       if (doc.objetos.some((o) => o.tipo === 'corte')) pedirMapas(); else if (escalasCorte.size) { escalasCorte = new Map(); mostrarBarra(); }
       if (conf.equipot) pedirEquipot();
       actualizarMediciones();
@@ -911,6 +927,8 @@ export default {
       actualizar(dt) {
         const h = dt || 1 / 60;
         for (const v of vistas.values()) v.animar?.(h);     // brújulas: giro amortiguado
+        if (lineas.visible) flujoE.actualizar(h, 2.5); flujoE.visible = conf.lineas && conf.flujo;
+        if (lineasB.visible) flujoB.actualizar(h, 2.5); flujoB.visible = conf.lineasB && conf.flujo;
         cuadroDinamico(dt);
         seguirActividad(dt || 1 / 60);
       },

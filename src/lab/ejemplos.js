@@ -49,8 +49,8 @@ export const EJEMPLOS = {
     texto: 'Dos hilos y Ampère',
     descripcion: 'Dos hilos paralelos con 6 A y −3 A. El lazo de Ampère Am1 rodea solo a H1: arrástralo para encerrar también a H2 (o a ninguno) y compara $\\oint \\vec B\\cdot d\\vec l$ con $\\mu_0 I_{enc}$. Las brújulas muestran cómo B rodea a cada hilo.',
     objetos: [
-      { id: 'H1', tipo: 'hilo', visible: true, props: { I: 6, a: [-0.04, 0, -0.15], b: [-0.04, 0, 0.15] } },
-      { id: 'H2', tipo: 'hilo', visible: true, props: { I: -3, a: [0.04, 0, -0.15], b: [0.04, 0, 0.15] } },
+      { id: 'H1', tipo: 'hilo', visible: true, props: { I: 6, a: [-0.04, 0, -0.5], b: [-0.04, 0, 0.5] } },
+      { id: 'H2', tipo: 'hilo', visible: true, props: { I: -3, a: [0.04, 0, -0.5], b: [0.04, 0, 0.5] } },
       { id: 'Am1', tipo: 'ampere', visible: true, props: { forma: 'circulo', R: 0.03, a: 0.06, b: 0.04, c: [-0.04, 0, 0.03], n: [0, 0, 1] } },
       { id: 'Bj1', tipo: 'brujula', visible: true, props: { rejilla: '9', tam: 0.2, p: [0, 0, -0.04] } },
     ],

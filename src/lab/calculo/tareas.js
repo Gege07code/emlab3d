@@ -318,7 +318,7 @@ function semillasB(f, n) {
     const d = [f.b[0] - f.a[0], f.b[1] - f.a[1], f.b[2] - f.a[2]];
     const { u } = basePerpendicular(d);
     const radios = [0.006, 0.012, 0.02, 0.03, 0.045, 0.065, 0.09, 0.12].slice(0, Math.max(3, n));
-    for (const [i, t] of [0.5, 0.3, 0.7].entries()) {
+    for (const [i, t] of [0.5].entries()) {
       for (const r of radios) {
         if (i > 0 && r > 0.03) continue;
         out.push([0, 1, 2].map((k) => f.a[k] + t * d[k] - r * u[k]));

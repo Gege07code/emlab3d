@@ -29,7 +29,7 @@ function colorMuestra(o) {
 const GRUPOS = [
   ['Fuentes', (d) => d.fuente],
   ['Instrumentos', (d) => d.instrumento],
-  ['Leyes vivas', (d) => d.ley],
+  ['Leyes', (d) => d.ley],
   ['Visualización', (d) => d.vista],
   ['Dinámica', (d) => d.dinamica],
 ];
@@ -208,7 +208,7 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       cilindro: () => doc.crear('cilindro', { c: libre }),
       voltimetro: () => doc.crear('voltimetro', { a: [libre[0] - 0.04, libre[1] - 0.04, 0], b: [libre[0] + 0.04, libre[1] - 0.04, 0] }),
       corte: () => doc.crear('corte', { c: [0, 0, 0] }),
-      hilo: () => doc.crear('hilo', { a: [libre[0], libre[1], -0.15], b: [libre[0], libre[1], 0.15] }),
+      hilo: () => doc.crear('hilo', { a: [libre[0], libre[1], -0.5], b: [libre[0], libre[1], 0.5] }),
       espira: () => doc.crear('espira', { c: libre }),
       solenoide: () => doc.crear('solenoide', { c: libre }),
       iman: () => doc.crear('iman', { c: libre }),
