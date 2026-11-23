@@ -174,7 +174,7 @@ export default {
     const ctlLargo = sOp.deslizador({ etiqueta: 'Longitud ℓ', min: 10, max: 3000, valor: c.largo, log: true, unidad: 'km', alCambiar: (v) => { c.largo = v; recal(); } });
     sOp.deslizador({ etiqueta: 'Tensión de línea', min: 69, max: 765, paso: 1, valor: c.VLL, unidad: 'kV', alCambiar: (v) => { c.VLL = v; recal(); } });
     sOp.botones([
-      { texto: 'Datos del P2-5', tipo: 'prim', alHacerClic: () => restaurarP25() },
+      { texto: 'Datos del Ej. 10', tipo: 'prim', alHacerClic: () => restaurarP25() },
       { texto: 'Ver la onda estacionaria (ℓ = 2λ)', alHacerClic: () => verOndaLarga() },
     ]);
     const notaCorta = sOp.nota('');

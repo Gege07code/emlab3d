@@ -38,7 +38,7 @@ export default {
 
     const sModo = panel.seccion('Experimento');
     sModo.selector({
-      opciones: [{ valor: 'iman', texto: 'Imán y bobina' }, { valor: 'espira', texto: 'Espira RL (P2-4)' }, { valor: 'generador', texto: 'Generador' }],
+      opciones: [{ valor: 'iman', texto: 'Imán y bobina' }, { valor: 'espira', texto: 'Espira RL (Ej. 9)' }, { valor: 'generador', texto: 'Generador' }],
       valor: modo, alCambiar: (v) => ctx.app.cargar('induccion', { modo: v }),
     });
 

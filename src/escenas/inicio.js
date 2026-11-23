@@ -20,8 +20,11 @@ export default {
     const { raiz } = ctx;
     ctx.rejilla({ visible: false });
     ctx.unidad('', 0);
-    // el dipolo queda a la derecha de la pantalla; el texto de la portada, a la izquierda
-    ctx.enfocar([3, -27, 8], [-9, 0, 0.5]);
+    // en la computadora el dipolo queda a la derecha y la hoja de la portada a la izquierda;
+    // en el celular el dipolo queda arriba y la hoja empieza debajo (a 36 % de la altura);
+    // centrar() aleja la cámara hasta 1,9 veces en un visor angosto, por eso la distancia es corta
+    if (window.matchMedia?.('(max-width: 820px)').matches) ctx.enfocar([2, -21.5, -4.2], [0, -1.6, -8.2]);
+    else ctx.enfocar([3, -27, 8], [-9, 0, 0.5]);
 
     const cargas = [{ x: -3.2 * CM, y: 0, z: 0, q: 4e-9 }, { x: 3.2 * CM, y: 0, z: 0, q: -4e-9 }];
     const grupo = new THREE.Group();

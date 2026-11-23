@@ -14,6 +14,7 @@ import lorentz from './lorentz.js';
 import lineas from './lineas.js';
 import laboratorio from './laboratorio.js';
 import ondasfdtd from './ondasfdtd.js';
+import { NUM_EJ } from './ejercicios.js';
 
 export const GRUPOS = [
   { id: 'lab', titulo: 'Laboratorio libre' },
@@ -26,17 +27,17 @@ export const GRUPOS = [
 
 export const ESCENAS = [inicio, laboratorio, ondasfdtd, electrostatica, gauss, precipitador, magnetostatica, lorentz, circuitos, induccion, poynting, lineas, ondas, tms];
 
-/** Ejercicios de las prácticas y del parcial que el simulador puede cargar. */
+/** Los 11 ejercicios de la asignatura que el simulador puede cargar (num = Ejercicio 1 … 11). */
 export const EJERCICIOS = [
-  { id: 'P1-1', escena: 'electrostatica', titulo: 'Práctica 1 · Ej. 1: de Maxwell a Coulomb, potencial y trabajo' },
-  { id: 'P1-2', escena: 'precipitador', titulo: 'Práctica 1 · Ej. 2: precipitador electrostático' },
-  { id: 'P1-3', escena: 'gauss', titulo: 'Práctica 1 · Ej. 3: esfera con ρ = ρ₀(1 − r²/R²)', opciones: { distribucion: 'parabolica' } },
-  { id: 'P1-4', escena: 'gauss', titulo: 'Práctica 1 · Ej. 4: cilindro con ρ = r/a', opciones: { distribucion: 'cilindro' } },
-  { id: 'P1-5', escena: 'ondas', titulo: 'Práctica 1 · Ej. 5: superposición de ondas y Poynting' },
-  { id: 'P2-1', escena: 'circuitos', titulo: 'Práctica 2 · Ej. 1: núcleo de tres columnas', opciones: { modelo: 'nucleo' } },
-  { id: 'P2-2', escena: 'circuitos', titulo: 'Práctica 2 · Ej. 2: electroimán de herradura', opciones: { modelo: 'electroiman' } },
-  { id: 'P2-3', escena: 'poynting', titulo: 'Práctica 2 · Ej. 3: balance de energía en un resistor' },
-  { id: 'P2-4', escena: 'induccion', titulo: 'Práctica 2 · Ej. 4: espira con campo que se apaga', opciones: { modo: 'espira' } },
-  { id: 'P2-5', escena: 'lineas', titulo: 'Práctica 2 · Ej. 5: línea de transmisión de 500 kV' },
-  { id: 'Parcial', escena: 'circuitos', titulo: '2.º parcial: reluctancia del toroide', opciones: { modelo: 'toroide' } },
-];
+  { id: 'P1-1', escena: 'electrostatica', titulo: 'De Maxwell a Coulomb, potencial y trabajo' },
+  { id: 'P1-2', escena: 'precipitador', titulo: 'Precipitador electrostático' },
+  { id: 'P1-3', escena: 'gauss', titulo: 'Esfera con ρ = ρ₀(1 − r²/R²)', opciones: { distribucion: 'parabolica' } },
+  { id: 'P1-4', escena: 'gauss', titulo: 'Cilindro con ρ = r/a', opciones: { distribucion: 'cilindro' } },
+  { id: 'P1-5', escena: 'ondas', titulo: 'Superposición de ondas y Poynting' },
+  { id: 'P2-1', escena: 'circuitos', titulo: 'Núcleo de tres columnas', opciones: { modelo: 'nucleo' } },
+  { id: 'P2-2', escena: 'circuitos', titulo: 'Electroimán de herradura', opciones: { modelo: 'electroiman' } },
+  { id: 'P2-3', escena: 'poynting', titulo: 'Balance de energía en un resistor' },
+  { id: 'P2-4', escena: 'induccion', titulo: 'Espira con campo que se apaga', opciones: { modo: 'espira' } },
+  { id: 'P2-5', escena: 'lineas', titulo: 'Línea de transmisión de 500 kV' },
+  { id: 'Parcial', escena: 'circuitos', titulo: 'Reluctancia del toroide', opciones: { modelo: 'toroide' } },
+].map((e) => ({ ...e, num: NUM_EJ[e.id] }));

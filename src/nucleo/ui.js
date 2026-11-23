@@ -4,6 +4,7 @@
 import katex from 'katex';
 import { fmt, fmtSI, leerNumero, errorPct, usaEscala } from './formato.js';
 import { Grafica } from './grafica.js';
+import { etiquetaEj } from '../escenas/ejercicios.js';
 
 const el = (tag, clase, html) => {
   const e = document.createElement(tag);
@@ -372,7 +373,7 @@ export class Panel {
   /** Recuadro de enunciado de ejercicio (al tope del panel). */
   enunciado({ id, titulo, texto, supuestos }) {
     const d = el('div', 'enunciado');
-    d.innerHTML = `<div class="enun-cab"><span class="chip">${id}</span><b>${titulo}</b></div>
+    d.innerHTML = `<div class="enun-cab"><span class="chip">${etiquetaEj(id)}</span><b>${titulo}</b></div>
       <p>${textoConFormulas(texto)}</p>${supuestos ? `<p class="enun-sup">${textoConFormulas(supuestos)}</p>` : ''}`;
     this.hojas.parametros.prepend(d);
     return d;

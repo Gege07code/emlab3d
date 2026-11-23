@@ -16,6 +16,7 @@ import { textoConFormulas } from './ui.js';
 /** Suavizado de las animaciones de cámara (acelera y frena). */
 const suave = (s) => (s < 0.5 ? 4 * s * s * s : 1 - (-2 * s + 2) ** 3 / 2);
 import { tema } from './tema.js';
+import { etiquetaEj } from '../escenas/ejercicios.js';
 
 /** Vistas estándar: dirección desde el objetivo hacia la cámara (z hacia arriba). */
 const VISTAS = {
@@ -375,7 +376,7 @@ export class App {
     try { p.alEntrar?.(); } catch (e) { console.error(e); }
     if (p.camara) this.irA(p.camara[0], p.camara[1], p.duracion ?? 1.3);
     const el = this.hudEl.querySelector('.hud-guia');
-    el.querySelector('.g-num').textContent = `${this.opciones?.ejercicio ? `Ejercicio ${this.opciones.ejercicio} · ` : ''}Paso ${i + 1} de ${g.pasos.length}`;
+    el.querySelector('.g-num').textContent = `${this.opciones?.ejercicio ? `${etiquetaEj(this.opciones.ejercicio)} · ` : ''}Paso ${i + 1} de ${g.pasos.length}`;
     // título y texto pueden ser funciones: así muestran los valores actuales de la escena
     el.querySelector('.g-tit').textContent = typeof p.titulo === 'function' ? p.titulo() : p.titulo;
     el.querySelector('.g-txt').innerHTML = textoConFormulas((typeof p.texto === 'function' ? p.texto() : p.texto) ?? '');
@@ -459,7 +460,7 @@ export class App {
     if (!this.definicion) return;
     const graficas = this.panel.graficas.filter((g) => g.series.size);
     if (!graficas.length) { this.aviso('Esta escena no tiene gráficas'); return; }
-    const partes = [`EMLab 3D;${this.definicion.titulo}${this.opciones?.ejercicio ? ` (ejercicio ${this.opciones.ejercicio})` : ''}`,
+    const partes = [`EMLab 3D;${this.definicion.titulo}${this.opciones?.ejercicio ? ` (${etiquetaEj(this.opciones.ejercicio)})` : ''}`,
       `Exportado;${new Date().toLocaleString('es-BO')}`, ''];
     for (const g of graficas) partes.push(g.csv(), '');
     descargarTexto(partes.join('\r\n'), `emlab3d_${this.definicion.id}_datos.csv`, 'text/csv');
@@ -642,7 +643,7 @@ export class App {
     }
     this.panel.organizar();
     this.hudEl.querySelector('.ht-tema').textContent = def.tema ?? '';
-    this.hudEl.querySelector('.ht-nombre').textContent = `${def.titulo}${opciones.ejercicio ? ` · ejercicio ${opciones.ejercicio}` : ''}`;
+    this.hudEl.querySelector('.ht-nombre').textContent = `${def.titulo}${opciones.ejercicio ? ` · ${etiquetaEj(opciones.ejercicio)}` : ''}`;
     // ejercicio guiado: botón en la barra y en el recuadro del enunciado
     const hayGuia = !!this.instancia?.pasos?.length;
     const bg = this.herrEl.querySelector('[data-a="guia"]');

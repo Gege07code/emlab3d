@@ -21,13 +21,13 @@ export default {
   subtitulo: 'reluctancia · entrehierros',
   titulo: 'Circuitos magnéticos: núcleos, electroimanes y toroides',
   tema: 'Tema 4 · Materiales magnéticos y circuitos magnéticos',
-  resumen: 'El flujo magnético circula por el hierro como una corriente por un circuito. Núcleo con entrehierro, electroimán que levanta 1,36 t y toroide del parcial.',
+  resumen: 'El flujo magnético circula por el hierro como una corriente por un circuito. Núcleo con entrehierro, electroimán que levanta 1,36 t y toroide del Ejercicio 11.',
 
   crear(ctx, op = {}) {
     const modelo = op.modelo ?? 'nucleo';
     const s = ctx.panel.seccion('Dispositivo');
     s.selector({
-      opciones: [{ valor: 'nucleo', texto: 'Núcleo (P2-1)' }, { valor: 'electroiman', texto: 'Electroimán (P2-2)' }, { valor: 'toroide', texto: 'Toroide (parcial)' }],
+      opciones: [{ valor: 'nucleo', texto: 'Núcleo (Ej. 6)' }, { valor: 'electroiman', texto: 'Electroimán (Ej. 7)' }, { valor: 'toroide', texto: 'Toroide (Ej. 11)' }],
       valor: modelo, alCambiar: (v) => ctx.app.cargar('circuitos', { modelo: v }),
     });
     ctx.hud.leyenda([
@@ -542,7 +542,7 @@ function crearToroide(ctx, op) {
     },
     {
       titulo: 'Conclusión',
-      texto: 'La suposición del parcial es buena cuando el toroide es delgado ($b-a\\ll a+b$). Prueba a cambiar $a$ y $b$: cuanto más grueso es el toroide, más se separan las dos reluctancias (pestaña Cuaderno).',
+      texto: 'La suposición del ejercicio es buena cuando el toroide es delgado ($b-a\\ll a+b$). Prueba a cambiar $a$ y $b$: cuanto más grueso es el toroide, más se separan las dos reluctancias (pestaña Cuaderno).',
       camara: vistaT, alEntrar: () => { verCamino(false); ctx.panel.mostrarHoja('cuaderno'); },
     },
   ] : null;

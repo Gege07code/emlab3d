@@ -21,7 +21,7 @@ export default {
   subtitulo: 'efecto corona',
   titulo: 'Precipitador electrostático y efecto corona',
   tema: 'Tema 3 · Campos cuasiestáticos: campo en medios, efecto corona',
-  resumen: 'Un alambre a alto voltaje ioniza el aire, carga el humo y lo arrastra a la pared. Voltaje de corona del P1-2 y eficiencia de captura según el tamaño de partícula.',
+  resumen: 'Un alambre a alto voltaje ioniza el aire, carga el humo y lo arrastra a la pared. Voltaje de corona del Ejercicio 2 y eficiencia de captura según el tamaño de partícula.',
 
   crear(ctx, op = {}) {
     const { raiz, panel, hud } = ctx;

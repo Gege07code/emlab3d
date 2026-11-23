@@ -101,7 +101,7 @@ export default {
       });
     }
     const sM = panel.seccion('Onda');
-    sM.selector({ opciones: [{ valor: 'una', texto: 'Una onda' }, { valor: 'superposicion', texto: 'Dos ondas (P1-5)' }], valor: conf.modo, alCambiar: (v) => { conf.modo = v; ajustar(); } });
+    sM.selector({ opciones: [{ valor: 'una', texto: 'Una onda' }, { valor: 'superposicion', texto: 'Dos ondas (Ej. 5)' }], valor: conf.modo, alCambiar: (v) => { conf.modo = v; ajustar(); } });
     const cF = sM.deslizador({ etiqueta: 'Frecuencia f', min: 1e6, max: 1e10, valor: conf.f, log: true, unidad: 'Hz', si: true, alCambiar: (v) => { conf.f = v; } });
     const cE0 = sM.deslizador({ etiqueta: 'Amplitud E₀', min: 1, max: 1000, valor: conf.E0, log: true, unidad: 'V/m', alCambiar: (v) => { conf.E0 = v; } });
     const cPol = sM.selector({ etiqueta: 'Polarización', opciones: [{ valor: 'lineal', texto: 'Lineal' }, { valor: 'circular', texto: 'Circular' }, { valor: 'eliptica', texto: 'Elíptica' }], valor: conf.pol, alCambiar: (v) => { conf.pol = v; } });
