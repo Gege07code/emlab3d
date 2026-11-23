@@ -32,19 +32,64 @@ export function flujoPorA(cond, esp, nodos = 96) {
   return (esp.N ?? 1) * s * ((2 * Math.PI) / nodos);
 }
 
-/** Φ = N ∬ B·n dA sobre el disco, Gauss–Legendre en r y trapecio en el ángulo (verificación). */
-export function flujoPorB(cond, esp, nr = 40, nt = 96) {
+/**
+ * Radios (dentro del disco de la espira) donde los conductores atraviesan su plano o pasan muy cerca.
+ * Ahí B cambia bruscamente (por ejemplo, a través de la lámina de corriente de un solenoide o de un
+ * imán): la cuadratura radial se parte en esos radios para no promediar un salto.
+ */
+function radiosDeCruce(cond, esp, e) {
+  const s = cond.seg, out = [];
+  for (let k = 0; k < cond.I.length; k++) {
+    const o = k * 6;
+    const dA = (s[o] - esp.c[0]) * e[0] + (s[o + 1] - esp.c[1]) * e[1] + (s[o + 2] - esp.c[2]) * e[2];
+    const dB = (s[o + 3] - esp.c[0]) * e[0] + (s[o + 4] - esp.c[1]) * e[1] + (s[o + 5] - esp.c[2]) * e[2];
+    let t = null;
+    if ((dA > 0) !== (dB > 0)) t = dA / (dA - dB);
+    else if (Math.min(Math.abs(dA), Math.abs(dB)) < 0.003) t = Math.abs(dA) < Math.abs(dB) ? 0 : 1;   // pasa muy cerca del plano
+    if (t === null) continue;
+    const X = [0, 1, 2].map((j) => s[o + j] + t * (s[o + 3 + j] - s[o + j]) - esp.c[j]);
+    const h = X[0] * e[0] + X[1] * e[1] + X[2] * e[2];
+    const r = Math.sqrt(Math.max(0, X[0] ** 2 + X[1] ** 2 + X[2] ** 2 - h * h));
+    if (r > 1e-6 && r < esp.R * (1 - 1e-6)) out.push(r);
+  }
+  out.sort((a, b) => a - b);
+  return out.filter((r, i) => i === 0 || r - out[i - 1] > esp.R * 1e-4);
+}
+
+/** Cuántos tramos de conductor atraviesan el disco de la espira (ahí B es singular, ∝ 1/ρ). */
+export function alambresQueCruzan(cond, esp) {
+  const { n: e } = basePerpendicular(esp.n);
+  const s = cond.seg;
+  let n = 0;
+  for (let k = 0; k < cond.I.length; k++) {
+    const o = k * 6;
+    const dA = (s[o] - esp.c[0]) * e[0] + (s[o + 1] - esp.c[1]) * e[1] + (s[o + 2] - esp.c[2]) * e[2];
+    const dB = (s[o + 3] - esp.c[0]) * e[0] + (s[o + 4] - esp.c[1]) * e[1] + (s[o + 5] - esp.c[2]) * e[2];
+    if ((dA > 0) === (dB > 0)) continue;
+    const t = dA / (dA - dB);
+    const X = [0, 1, 2].map((j) => s[o + j] + t * (s[o + 3 + j] - s[o + j]) - esp.c[j]);
+    if (Math.hypot(...X) < esp.R) n++;
+  }
+  return n;
+}
+
+/** Φ = N ∬ B·n dA sobre el disco: Gauss–Legendre por tramos en r (cortados en los cruces) y trapecio en el ángulo. */
+export function flujoPorB(cond, esp, nr = 16, nt = 96) {
   const { n: e, u, v } = basePerpendicular(esp.n);
   const { x, w } = gaussLegendre(nr);
   const B = [0, 0, 0];
+  const cortes = [0, ...radiosDeCruce(cond, esp, e).slice(0, 12), esp.R];
   let s = 0;
-  for (let i = 0; i < nr; i++) {
-    const r = (esp.R * (x[i] + 1)) / 2, wr = (w[i] * esp.R) / 2;
-    for (let k = 0; k < nt; k++) {
-      const t = (2 * Math.PI * (k + 0.5)) / nt;
-      const P = [0, 1, 2].map((j) => esp.c[j] + r * (Math.cos(t) * u[j] + Math.sin(t) * v[j]));
-      campoCircuitos(cond, P[0], P[1], P[2], B);
-      s += (B[0] * e[0] + B[1] * e[1] + B[2] * e[2]) * r * wr * ((2 * Math.PI) / nt);
+  for (let p = 0; p < cortes.length - 1; p++) {
+    const r0 = cortes[p], r1 = cortes[p + 1];
+    for (let i = 0; i < nr; i++) {
+      const r = r0 + ((r1 - r0) * (x[i] + 1)) / 2, wr = (w[i] * (r1 - r0)) / 2;
+      for (let k = 0; k < nt; k++) {
+        const t = (2 * Math.PI * (k + 0.5)) / nt;
+        const P = [0, 1, 2].map((j) => esp.c[j] + r * (Math.cos(t) * u[j] + Math.sin(t) * v[j]));
+        campoCircuitos(cond, P[0], P[1], P[2], B);
+        s += (B[0] * e[0] + B[1] * e[1] + B[2] * e[2]) * r * wr * ((2 * Math.PI) / nt);
+      }
     }
   }
   return (esp.N ?? 1) * s;

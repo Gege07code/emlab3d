@@ -74,6 +74,39 @@ export const EJEMPLOS = {
       sonda('P1', [0.04, 0, 0]),
     ],
   },
+  imanEspira: {
+    texto: 'Imán que atraviesa una espira',
+    descripcion: 'Un imán oscila a lo largo del eje de una espira de 100 vueltas. Mira en la pestaña Gráficas cómo $\\Phi(t)$ sube y baja, y cómo $\\varepsilon=-d\\Phi/dt$ da dos pulsos de signo opuesto cada vez que el imán entra y sale. Las flechas amarillas muestran el sentido de la corriente inducida (ley de Lenz).',
+    objetos: [
+      { id: 'Im1', tipo: 'iman', visible: true, props: { Br: 1.2, R: 0.008, L: 0.04, c: [0, 0, 0], n: [0, 0, 1], movimiento: 'oscila', amplitud: 0.08, frec: 0.4 } },
+      { id: 'F1', tipo: 'faraday', visible: true, props: { N: 100, R: 0.025, Rres: 2, girar: 'no', frec: 0.5, c: [0, 0, 0], n: [0, 0, 1] } },
+    ],
+  },
+  generador: {
+    texto: 'Generador: espira que gira',
+    descripcion: 'Una espira de 50 vueltas gira a 1 Hz dentro de un solenoide largo (B casi uniforme). La FEM es senoidal, $\\varepsilon=NBA\\omega\\,\\mathrm{sen}\\,\\omega t$: así funciona un alternador.',
+    objetos: [
+      { id: 'N1', tipo: 'solenoide', visible: true, props: { I: 5, regimen: 'continua', frec: 0.5, N: 80, R: 0.05, L: 0.24, c: [0, 0, 0], n: [1, 0, 0] } },
+      { id: 'F1', tipo: 'faraday', visible: true, props: { N: 50, R: 0.025, Rres: 1, girar: 'si', frec: 1, c: [0, 0, 0], n: [1, 0, 0] } },
+      sonda('P1', [0.06, 0, 0.06]),
+    ],
+  },
+  helice: {
+    texto: 'Electrón en un solenoide',
+    descripcion: 'Un electrón entra con velocidad oblicua en el campo casi uniforme de un solenoide: gira con radio $r=mv_\\perp/(|q|B)$ y avanza a lo largo del eje, describiendo una hélice. Pulsa «▶ Lanzar partículas» (panel Dinámica). El cuaderno comprueba que la energía se conserva (B no hace trabajo).',
+    objetos: [
+      { id: 'N1', tipo: 'solenoide', visible: true, props: { I: 8, regimen: 'continua', frec: 0.5, N: 40, R: 0.06, L: 0.3, c: [0, 0, 0], n: [1, 0, 0] } },
+      { id: 'p1', tipo: 'particula', visible: true, props: { especie: 'electron', q: 10e-9, m: 1e-3, p: [-0.1, 0, 0], v: [1.5e6, 4e6, 0] } },
+    ],
+  },
+  transformador: {
+    texto: 'Transformador (corriente alterna)',
+    descripcion: 'Un solenoide con corriente alterna de 0,5 Hz (primario) y una espira de 200 vueltas alrededor (secundario). La FEM del secundario es $\\varepsilon=-M\\,dI/dt$; el cuaderno calcula la inductancia mutua $M$ de dos formas (Neumann) y comprueba que $M_{12}=M_{21}$.',
+    objetos: [
+      { id: 'N1', tipo: 'solenoide', visible: true, props: { I: 3, regimen: 'alterna', frec: 0.5, N: 60, R: 0.02, L: 0.12, c: [0, 0, 0], n: [0, 0, 1] } },
+      { id: 'F1', tipo: 'faraday', visible: true, props: { N: 200, R: 0.035, Rres: 5, girar: 'no', frec: 0.5, c: [0, 0, 0.02], n: [0, 0, 1] } },
+    ],
+  },
   cuadrupolo: {
     texto: 'Cuadrupolo',
     descripcion: 'Cuatro cargas alternadas: la carga total es cero y el campo lejano decae más rápido que el de un dipolo.',

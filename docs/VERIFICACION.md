@@ -41,6 +41,10 @@ Hilo, espira, solenoide y Helmholtz frente a sus fórmulas; ∮A·dl frente a �
 | Imán cilíndrico (corriente superficial K = Br/μ₀) | Fórmula del eje de un imán cilíndrico y campo de dipolo lejano | error < 0,3 % (40 espiras equivalentes) | ✔ `magnetismo.test.mjs` |
 | Ley de Ampère viva | ∮B·dl por cuadratura adaptativa frente a μ₀I_enc con I_enc contada por geometría (tramos que cruzan la superficie del lazo) | error < 10⁻⁷ % (hilo a 1 mm del borde: 3×10⁻⁸ %; solenoide e imán: < 10⁻¹² %) | ✔ `magnetismo.test.mjs` |
 | Ley de Gauss del magnetismo | ∯B·dA numérico frente a 0, con referencia ∯\|B·n\| dA | < 0,02 % de la referencia | en la escena |
+| Flujo por una espira (fase B) | N∮A·dl (Stokes) frente a N∬B·dA, con la cuadratura del disco partida donde los conductores cruzan su plano | < 10⁻¹² % sin cruces; imán dentro: 0,009 %; alambres que atraviesan el disco: < 1 % | ✔ `induccion.test.mjs` |
+| Inductancia mutua | Neumann frente a la fórmula de Maxwell para dos espiras coaxiales; reciprocidad M₁₂ = M₂₁ | 7×10⁻⁵ % (Maxwell); 0,01–0,04 % (reciprocidad) | ✔ `induccion.test.mjs` |
+| FEM de una espira que gira | −dΦ/dt frente a NBAω sen ωt dentro de un solenoide largo | 0,2 % (el campo no es perfectamente uniforme) | ✔ `induccion.test.mjs` |
+| Partículas (Boris) | Radio de ciclotrón mv/(qB) en un solenoide; |v| constante en B puro; energía de dos protones que se repelen | 0,004 %; 10⁻¹³ %; 0,006 % | ✔ `induccion.test.mjs` |
 | Voltímetro de dos puntas | V(A) − V(B) frente a −∫E·dl (Gauss–Legendre, 200 nodos) | error < 0,001 % | en la escena |
 | Sonda E/V | E = −∇V por diferencias centradas del potencial | error < 0,001 % | en la escena |
 | Documento, comandos y enlace | Deshacer/rehacer, ida y vuelta JSON y URL, analizador con coma decimal y unidades | 29 casos | ✔ `comandos.test.mjs` |

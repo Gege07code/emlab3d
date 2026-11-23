@@ -21,5 +21,7 @@ import bobina from './bobina.js';
 import iman from './iman.js';
 import brujula from './brujula.js';
 import ampere from './ampere.js';
+import faraday from './faraday.js';
+import particula from './particula.js';
 
-export const TIPOS = Object.fromEntries([carga, segmento, anillo, disco, plano, esfera, cilindro, sonda, voltimetro, gaussiana, corte, hilo, espira, solenoide, bobina, iman, brujula, ampere].map((t) => [t.tipo, t]));
+export const TIPOS = Object.fromEntries([carga, segmento, anillo, disco, plano, esfera, cilindro, sonda, voltimetro, gaussiana, corte, hilo, espira, solenoide, bobina, iman, brujula, ampere, faraday, particula].map((t) => [t.tipo, t]));

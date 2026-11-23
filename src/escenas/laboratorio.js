@@ -27,6 +27,9 @@ import { escalaLog, escalaLogSigno, mapaCalor, mapaDivergente } from '../visual/
 import { marcasLog, marcasLogSigno } from '../nucleo/barracolor.js';
 import { rampaE, rampaB } from './comun.js';
 import { MU0 } from '../fisica/constantes.js';
+import { Dinamica } from '../lab/dinamica.js';
+import { conductorDe } from '../fisica/corrientes3d.js';
+import { flujoPorB, inductanciaMutua, alambresQueCruzan } from '../fisica/induccion3d.js';
 import { fmtSI, fmt, tex, texSI } from '../nucleo/formato.js';
 import { descargarTexto } from '../nucleo/grafica.js';
 import { textoConFormulas } from '../nucleo/ui.js';
@@ -65,6 +68,7 @@ export default {
     ]);
 
     const doc = new Documento();
+    const din = new Dinamica(doc);      // lo que cambia con el tiempo (no se guarda en el documento)
     const calc = new Calculador();
     const conf = { lineas: true, densidad: 6, nombres: true, equipot: false, lineasB: true, densidadB: 8 };
     let seleccion = null;
@@ -78,6 +82,16 @@ export default {
     const editor = crearEditor(sProp.html(''), doc);
     const sMed = panel.seccion('Mediciones');
     const med = sMed.html('');
+    const sDin = panel.seccion('Dinámica');
+    sDin.botones([
+      { texto: '▶ Lanzar partículas', tipo: 'prim', alHacerClic: () => lanzar() },
+      { texto: '■ Detener', alHacerClic: () => detenerParticulas() },
+    ]);
+    sDin.interruptor({ etiqueta: 'Las partículas interactúan entre sí (Coulomb)', valor: false, alCambiar: (v) => { din.interactuan = v; if (din.particulas) lanzar(); } });
+    const notaDin = sDin.nota('Las espiras de Faraday miden Φ y ε = −dΦ/dt en tiempo real: arrástralas o haz que giren; con corriente alterna o un imán que oscila, el flujo cambia solo.');
+    const gPhi = panel.seccion('Inducción: flujo Φ(t)').grafica({ alto: 140, ejeX: { etiqueta: 't [s]' }, ejeY: { etiqueta: 'Φ', unidad: 'Wb' } });
+    const gFem = panel.seccion('Inducción: FEM ε(t) = −dΦ/dt').grafica({ alto: 140, ejeX: { etiqueta: 't [s]' }, ejeY: { etiqueta: 'ε', unidad: 'V' }, simetricaY: true });
+    const gEn = panel.seccion('Energía de las partículas').grafica({ alto: 140, ejeX: { etiqueta: 't simulado [s]' }, ejeY: { etiqueta: 'E', unidad: 'J' } });
     const sEj = panel.seccion('Ejemplos para empezar');
     sEj.botones(Object.entries(EJEMPLOS).map(([k, e]) => ({ texto: e.texto, alHacerClic: () => abrirEjemplo(k) })));
     const notaEj = sEj.nota('');
@@ -196,7 +210,7 @@ export default {
       });
 
     const pedirLineasB = enSerie('lineasB', 'lineasB',
-      () => ({ circuitos: doc.circuitos(), opciones: { porCircuito: conf.densidadB, limite: 0.3 } }),
+      () => ({ circuitos: din.circuitos(), opciones: { porCircuito: conf.densidadB, limite: 0.3 } }),
       (r) => {
         if (!conf.lineasB) return;
         const P = r.puntos;
@@ -213,7 +227,7 @@ export default {
     let escalasCorte = new Map();
     const pedirMapas = enSerie('mapas', 'mapas',
       () => ({
-        fuentes: doc.fuentes(), circuitos: doc.circuitos(),
+        fuentes: doc.fuentes(), circuitos: din.circuitos(),
         cortes: doc.objetos.filter((o) => o.tipo === 'corte' && o.visible).map((o) => {
           const [eu, ev] = EJES_CORTE[o.props.plano];
           return { id: o.id, c: o.props.c, eu, ev, tam: o.props.tam, res: RES_CORTE, magnitud: o.props.magnitud };
@@ -276,7 +290,7 @@ export default {
 
     const pedirGauss = enSerie('gauss', 'gauss',
       () => ({
-        fuentes: doc.fuentes(), circuitos: doc.circuitos(), res: 96,
+        fuentes: doc.fuentes(), circuitos: din.circuitos(), res: 96,
         superficies: doc.objetos.filter((o) => o.tipo === 'gaussiana' && o.visible).map((o) => ({ id: o.id, sup: TIPOS.gaussiana.superficie(o) })),
       }),
       (r) => { gaussRes = new Map(r.map((x) => [x.id, x])); actualizarMediciones(); });
@@ -289,7 +303,7 @@ export default {
       () => ({
         fuentes: doc.fuentes(),
         sondas: doc.objetos.filter((o) => o.tipo === 'sonda' && o.visible).map((o) => ({ id: o.id, p: o.props.p })),
-        circuitos: doc.circuitos(),
+        circuitos: din.circuitos(),
         brujulas: doc.objetos.filter((o) => o.tipo === 'brujula' && o.visible && vistas.get(o.id)).map((o) => ({ id: o.id, puntos: vistas.get(o.id).puntosMedicion(o) })),
         lazos: doc.objetos.filter((o) => o.tipo === 'ampere' && o.visible).map((o) => ({ id: o.id, lazo: TIPOS.ampere.lazo(o) })),
         voltimetros: doc.objetos.filter((o) => o.tipo === 'voltimetro' && o.visible).map((o) => ({ id: o.id, a: o.props.a, b: o.props.b })),
@@ -391,7 +405,7 @@ export default {
         vistas.get(o.id)?.lectura?.(`∮B·dl = ${fmtSI(a.circulacion, 'T·m', 3)}`);
         h += `<div class="lab-med"><b>${o.id}</b><span>∮B·dl = ${fmtSI(a.circulacion, 'T·m', 4)}</span><span>I<sub>enc</sub> = ${fmtSI(a.Ienc, 'A', 4)}</span>
           <span class="lab-med-sub">μ₀I<sub>enc</sub> = ${fmtSI(a.teorico, 'T·m', 4)} · ${a.cruces} cruce(s) de conductores</span></div>`;
-        const escala = MU0 * doc.circuitos().reduce((t, c) => t + Math.abs(c.I ?? (c.Br ? (c.Br / MU0) * c.L : 0)), 0);
+        const escala = MU0 * din.circuitos().reduce((t, c) => t + Math.abs(c.I ?? (c.Br ? (c.Br / MU0) * c.L : 0)), 0);
         bloques.push({
           titulo: `Ley de Ampère en ${o.id} (${o.props.forma})`,
           texto: a.rozan
@@ -402,6 +416,51 @@ export default {
           reemplazo: `\\mu_0 I_{enc}=(4\\pi\\times10^{-7})(${tex(a.Ienc, 4)})=${texSI(a.teorico, '\\mathrm{T\\cdot m}', 4)}`,
           resultado: `\\oint_C \\vec B\\cdot d\\vec l=${texSI(a.circulacion, '\\mathrm{T\\cdot m}', 4)}`,
           verif: a.rozan ? undefined : { etiqueta: `Verificación: ∮B·dl por cuadratura adaptativa (${fmt(a.evals, 3)} evaluaciones) frente a μ₀ I_enc contada por geometría`, sim: a.circulacion, teo: a.teorico, unidad: 'T·m', tolerancia: 0.01, escala: escala || 1e-12, escalaNombre: 'μ₀Σ|I|' },
+        });
+      }
+      // ── espiras de Faraday: Φ por dos métodos, ε, corriente inducida e inductancia mutua ──
+      for (const o of doc.objetos.filter((x) => x.tipo === 'faraday' && x.visible)) {
+        const f = din.faraday.get(o.id);
+        if (!f) { h += `<div class="lab-med"><b>${o.id}</b><span>calculando…</span></div>`; continue; }
+        const esp = TIPOS.faraday.espira(din.enInstante(o));
+        const condAhora = conductorDe(din.circuitos());
+        const phiB = flujoPorB(condAhora, esp, 16, 160);
+        const pinchan = alambresQueCruzan(condAhora, esp);   // alambres que atraviesan el disco
+        h += `<div class="lab-med"><b>${o.id}</b><span>Φ = ${fmtSI(f.phi, 'Wb', 4)}</span><span>ε = ${fmtSI(f.fem, 'V', 3)}</span>
+          <span class="lab-med-sub">i = ε/R = ${fmtSI(f.corriente, 'A', 3)} · ${esp.N} vueltas</span></div>`;
+        bloques.push({
+          titulo: `Ley de Faraday en ${o.id}`,
+          texto: `El flujo se calcula con el potencial vector, $\\Phi=N\\oint\\vec A\\cdot d\\vec l$ (teorema de Stokes), y se comprueba integrando $\\vec B\\cdot d\\vec A$ sobre el disco. La FEM es $-d\\Phi/dt$ medida entre cuadros. <b>Ley de Lenz:</b> las flechas amarillas muestran el sentido de la corriente inducida; su campo se opone al cambio del flujo${Math.abs(f.fem) > 0 ? (f.fem > 0 ? ' (ahora el flujo baja: la corriente lo refuerza)' : ' (ahora el flujo sube: la corriente lo frena)') : ''}.`,
+          datos: [`N=${esp.N}`, `R=${tex(esp.R, 3)}\\,\\mathrm{m}`, `R_{circ}=${tex(o.props.Rres, 3)}\\,\\Omega`],
+          formula: '\\varepsilon=-\\dfrac{d\\Phi}{dt},\\qquad i=\\dfrac{\\varepsilon}{R_{circ}}',
+          resultado: `\\Phi=${texSI(f.phi, '\\mathrm{Wb}', 4)},\\quad \\varepsilon=${texSI(f.fem, 'V', 3)},\\quad i=${texSI(f.corriente, 'A', 3)}`,
+          verif: Math.abs(phiB) > 1e-15 ? { etiqueta: `Verificación: Φ por N∮A·dl (Stokes) frente a N∬B·dA (cuadratura en el disco)${pinchan ? ` · ${pinchan} alambre(s) atraviesan el disco: ahí B ∝ 1/ρ y la cuadratura del disco converge lento (tolerancia 1 %)` : ''}`, sim: f.phi, teo: phiB, unidad: 'Wb', tolerancia: pinchan ? 1 : 0.2 } : undefined,
+        });
+        // inductancia mutua con cada circuito de corriente (Neumann), por los dos caminos
+        for (const c of din.circuitos().filter((x) => x.tipo !== 'iman' && x.I)) {
+          const clave = `${doc.version}:${o.id}:${c.id}`;
+          let m = cacheM.get(clave);
+          if (!m) { m = inductanciaMutua({ ...c, I: 1 }, esp); cacheM.set(clave, m); if (cacheM.size > 50) cacheM.delete(cacheM.keys().next().value); }
+          bloques.push({
+            titulo: `Inductancia mutua entre ${c.id} y ${o.id}`,
+            texto: `$M=\\Phi_{${o.id}}/I_{${c.id}}$: flujo en la espira por cada amperio del circuito. Por la fórmula de Neumann también es el flujo en el circuito por cada amperio en la espira (reciprocidad).`,
+            formula: 'M_{21}=\\dfrac{N_2\\oint \\vec A_1\\cdot d\\vec l_2}{I_1}=M_{12}',
+            resultado: `M=${texSI(m.M21, 'H', 4)}`,
+            verif: { etiqueta: 'Verificación: reciprocidad M₁₂ = M₂₁ (dos integrales de Neumann distintas)', sim: m.M12, teo: m.M21, unidad: 'H', tolerancia: 0.2 },
+          });
+        }
+      }
+      if (din.particulas) {
+        const e = din.energia;
+        const deriva = Math.abs(e.actual - e.inicial), ref = Math.max(Math.abs(e.inicial), Math.abs(e.Ec), 1e-40);
+        h += `<div class="lab-med"><b>Part.</b><span>E = ${fmtSI(e.actual, 'J', 4)}</span><span>E<sub>c</sub> = ${fmtSI(e.Ec, 'J', 4)}</span>
+          <span class="lab-med-sub">t simulado = ${fmtSI(din.tp, 's', 3)} · cámara lenta ×${fmt(1 / din.escala, 2)}</span></div>`;
+        bloques.push({
+          titulo: 'Partículas: conservación de la energía',
+          texto: 'Integrador de Boris: el campo magnético solo gira la velocidad (no hace trabajo) y el eléctrico es conservativo, así que la energía cinética más la potencial debe mantenerse. La deriva mide la calidad de la integración.',
+          formula: 'E=\\tfrac12 mv^2+qV(\\vec r)\\;(+\\,U_{mutua})=\\text{cte}',
+          resultado: `E(t)=${texSI(e.actual, 'J', 5)}`,
+          verif: { etiqueta: 'Verificación: energía ahora frente a la inicial', sim: e.actual, teo: e.inicial, unidad: 'J', tolerancia: 0.5, escala: ref, escalaNombre: 'max(|E|, Ec)' },
         });
       }
       // ley de Gauss magnética en cada superficie gaussiana: ∯B·dA = 0 (no hay monopolos)
@@ -468,6 +527,7 @@ export default {
     // ── Reacción a los cambios del documento ──
     doc.alCambiar(() => {
       if (seleccion && !doc.obtener(seleccion)) seleccion = null;
+      if (din.particulas) detenerParticulas();
       barras?.limpiarError();
       sincronizar();
       lista.seleccionar(seleccion);
@@ -572,17 +632,74 @@ export default {
     lienzo.addEventListener('pointerdown', alBajar, true);
     lienzo.addEventListener('pointermove', alMover);
     lienzo.addEventListener('pointerup', alSubir);
+    barras.alAccion('lanzar', () => (din.particulas ? detenerParticulas() : lanzar()));
     barras.alAccion('bobina-mano', () => {
       dibujo.activo = true; app.controles.enabled = false; lienzo.style.cursor = 'crosshair';
       app.aviso('Dibuja la bobina sobre el piso (z = 0) manteniendo presionado; al soltar se cierra');
     });
 
+    // ── Dinámica cuadro a cuadro ──
+    let condCache = null, versionCond = -1, tRefresco = 0, tMedidas = 0;
+    const cacheM = new Map();
+    function lanzar() {
+      for (const o of doc.objetos) if (o.tipo === 'particula') vistas.get(o.id)?.reiniciar(o);
+      if (!din.lanzar(conductorDe(din.circuitos()))) { app.aviso('Agrega una partícula (menú Dinámica) para lanzarla'); return; }
+      notaDin.textContent = `Partículas en vuelo · cámara lenta ×${fmt(1 / din.escala, 2)} (el fenómeno más rápido dura unos 2 s en pantalla).`;
+      if (app.pausado) app.alternarPausa();
+    }
+    function detenerParticulas() {
+      din.detener();
+      for (const o of doc.objetos) if (o.tipo === 'particula') vistas.get(o.id)?.reiniciar(o);
+    }
+    function cuadroDinamico(dt) {
+      const hayFaraday = doc.objetos.some((o) => o.tipo === 'faraday' && o.visible);
+      const animado = din.animado;
+      if (!hayFaraday && !din.particulas && !animado) { hud.tiempo(''); return; }
+      let cond;
+      if (animado) cond = () => conductorDe(din.circuitos());
+      else { if (versionCond !== doc.version) { condCache = conductorDe(din.circuitos()); versionCond = doc.version; } cond = condCache; }
+      din.avanzar(dt, cond);
+      // objetos animados: su vista sigue al instante actual
+      if (animado) for (const o of doc.objetos) { const a = din.enInstante(o); if (a !== o) vistas.get(o.id)?.actualizar(a); }
+      // espiras de Faraday: corriente inducida (brillo y flechas de Lenz)
+      let imax = 0;
+      for (const r of din.faraday.values()) for (const [, , e] of r.serie) imax = Math.max(imax, Math.abs(e));
+      for (const [id, r] of din.faraday) {
+        const o = doc.obtener(id);
+        vistas.get(id)?.fijarCorriente(r.corriente, imax / (o?.props.Rres || 1), `ε = ${fmtSI(r.fem, 'V', 3)}`);
+      }
+      // partículas en vuelo
+      if (din.particulas) for (const p of din.particulas) vistas.get(p.id)?.fijarEstado(p.x, p.estela);
+      hud.tiempo(`t = ${fmt(din.t, 3)} s${din.particulas ? `   ·   partículas: t = ${fmtSI(din.tp, 's', 3)} (cámara lenta ×${fmt(1 / din.escala, 2)})` : ''}`);
+      tRefresco += dt; tMedidas += dt;
+      if (tRefresco > 0.12) {
+        tRefresco = 0;
+        const sel = din.faraday.get(seleccion) ? seleccion : [...din.faraday.keys()][0];
+        const r = sel && din.faraday.get(sel);
+        if (r) {
+          gPhi.serie(`Φ (${sel})`, r.serie.map(([t, phi]) => [t, phi]), { color: '#38bdf8' });
+          gFem.serie(`ε (${sel})`, r.serie.map(([t, , e]) => [t, e]), { color: '#fbbf24' });
+        }
+        if (din.particulas) {
+          gEn.serie('Energía total', din.energia.serie.map(([t, e]) => [t, e]), { color: '#16a34a' });
+          gEn.serie('Cinética', din.energia.serie.map(([t, , c]) => [t, c]), { color: '#ff7a45', estilo: 'discontinua', ancho: 1.6 });
+        }
+      }
+      if (tMedidas > 0.5) {
+        tMedidas = 0;
+        actualizarMediciones();
+        if (animado) { if (conf.lineasB) pedirLineasB(); pedirMedidas(); }
+      }
+    }
+
     return {
       documento: doc,
+      dinamica: din,
       vistas,            // para depurar y para las pruebas automáticas
       actualizar(dt) {
         const h = dt || 1 / 60;
         for (const v of vistas.values()) v.animar?.(h);     // brújulas: giro amortiguado
+        cuadroDinamico(dt);
       },
       destruir() {
         lienzo.removeEventListener('pointerdown', alBajar, true);

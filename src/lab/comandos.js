@@ -132,6 +132,8 @@ const ARGS = {
   brujula: [['p', 'punto'], ['rejilla', 'rejilla'], ['tam', 'longitud']],
   ampere: [['forma', 'formaLazo'], ['c', 'punto'], ['R', 'longitud'], ['n', 'direccion']],
   bobina: [['I', 'corriente']],
+  faraday: [['c', 'punto'], ['R', 'longitud'], ['N', 'entero'], ['n', 'direccion']],
+  particula: [['especie', 'especie'], ['p', 'punto'], ['v', 'velocidad']],
 };
 /** Valores permitidos de las propiedades que son opciones (sin tildes y en minúsculas). */
 const OPCIONES = {
@@ -142,6 +144,10 @@ const OPCIONES = {
   formaEspira: { circular: 'circular', circulo: 'circular', rectangular: 'rectangular', rectangulo: 'rectangular' },
   formaLazo: { circulo: 'circulo', circular: 'circulo', rectangulo: 'rectangulo', rectangular: 'rectangulo' },
   rejilla: { 1: '1', 5: '5', 9: '9', una: '1' },
+  especie: { electron: 'electron', e: 'electron', proton: 'proton', p: 'proton', bolita: 'bolita' },
+  regimen: { continua: 'continua', cc: 'continua', alterna: 'alterna', ca: 'alterna' },
+  movimiento: { quieto: 'quieto', oscila: 'oscila' },
+  girar: { no: 'no', si: 'si' },
 };
 const ALIAS = { λ: 'lambda', σ: 'sigma', pos: 'p', posicion: 'p', centro: 'c', r: 'R', radio: 'R', lado: 'tam', normal: 'n', eje: 'n', largo: 'L', ancho: 'a', alto: 'b', carga: 'Q' };
 const COMANDO_A_TIPO = Object.fromEntries(Object.values(TIPOS).map((t) => [normal(t.comando), t.tipo]));
@@ -167,6 +173,11 @@ function leerValor(texto, clase, doc) {
       return [...TIPOS[ref.tipo].posicion(ref)];
     }
     return leerVector(t, 'longitud');
+  }
+  if (clase === 'velocidad') {
+    // (vx; vy; vz) en m/s, o un número (rapidez a lo largo de +x)
+    if (t[0] === '(') return leerVector(t.replace(/\s*m\/s\s*$/, ''), 'numero');
+    return [leerEscalar(t.replace(/\s*m\/s\s*$/, ''), 'numero'), 0, 0];
   }
   if (clase === 'direccion') {
     const v = leerVector(t, 'numero');
@@ -290,6 +301,8 @@ export const AYUDA_COMANDOS = [
   ['Bobina(P1; P2; P3…; I)', 'Poligonal cerrada (o dibújala con el ratón: Instrumentos → Bobina a mano)'],
   ['Brujula(P; rejilla; lado)', 'Brújula o rejilla de 5 × 5 o 9 × 9. Ej.: Brujula((0; 0; 0); 9; 20 cm)'],
   ['Ampere(forma; centro; R; normal)', 'Lazo de Ampère vivo. Ej.: Ampere(circulo; (0; 0; 0); 3 cm; (0; 0; 1))'],
+  ['Faraday(centro; R; N; normal)', 'Espira de Faraday viva: mide Φ y ε = −dΦ/dt. Ej.: Faraday((0; 0; 6); 3 cm; 50)'],
+  ['Particula(especie; P; v)', 'Partícula cargada (electrón, protón o bolita). Ej.: Particula(electron; (-6; 0; 0); (2e6; 0; 0))'],
   ['Sonda((x; y; z))', 'Mide E, B y V en un punto'],
   ['Voltimetro(A; B)', 'Mide V_A − V_B. Ej.: Voltimetro(q1; (5; 0; 0))'],
   ['Corte(xy|xz|yz; centro; V|E; tamaño)', 'Mapa de V o |E| en un plano. Ej.: Corte(xz; (0; 0; 0); E)'],

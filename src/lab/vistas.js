@@ -10,7 +10,8 @@ import { CargaVisual, Flecha, crearEtiqueta, crearTubo } from '../visual/objetos
 import { PALETA, mapaDivergente, escalaLogSigno } from '../visual/colores.js';
 import { tema, colorNum } from '../nucleo/tema.js';
 import { crearSonda } from '../escenas/comun.js';
-import { MapaPlano } from '../visual/campos.js';
+import { MapaPlano, Estela } from '../visual/campos.js';
+import { cargaYMasa } from './tipos/particula.js';
 import { basePerpendicular } from '../fisica/cargas3d.js';
 import { lazosDe } from '../fisica/corrientes3d.js';
 import { TIPOS } from './tipos/indice.js';
@@ -424,7 +425,7 @@ function vistaCircuito(obj, { radio = 0.13, soloIda = false } = {}) {
     actualizar(o) {
       const def = TIPOS[o.tipo];
       const circ = def.circuitos(o);
-      const k = JSON.stringify(circ);
+      const k = JSON.stringify(circ.map((c) => ({ ...c, I: Math.sign(c.I ?? 1) })));   // con alterna solo cambia el signo
       if (k !== clave) {
         clave = k;
         for (const h of [...contenido.children]) { if (h.geometry && h.geometry !== geoFlecha) h.geometry.dispose(); contenido.remove(h); }
@@ -645,7 +646,104 @@ function vistaAmpere(obj) {
   };
 }
 
+// ───────────── B: espira de Faraday (con la corriente inducida y su sentido, ley de Lenz) ─────────────
+function vistaFaraday(obj) {
+  const grupo = new THREE.Group();
+  const color = colorNum(0x0d9488);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4, emissive: colorNum(0xfbbf24), emissiveIntensity: 0 });
+  const giro = new THREE.Group();
+  const matF = new THREE.MeshStandardMaterial({ color: colorNum(0xfbbf24), emissive: colorNum(0xfbbf24), emissiveIntensity: 0.5 });
+  const geoF = new THREE.ConeGeometry(0.22, 0.55, 12);
+  const flechas = [0, 1, 2, 3].map(() => new THREE.Mesh(geoF, matF));
+  const disco = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+  disco.raycast = () => {};
+  let toro = null, Rprev = -1;
+  const manija = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3 }));
+  const et = crearEtiqueta('', '');
+  giro.add(disco, ...flechas);
+  grupo.add(giro, manija, et);
+  const desfase = new THREE.Vector3();
+  let R = 1, signo = 0;
+  return {
+    grupo, extra: [], arrastre: manija, desfase,
+    actualizar(o) {
+      R = o.props.R * CM;
+      if (R !== Rprev) {
+        if (toro) { giro.remove(toro); toro.geometry.dispose(); }
+        toro = new THREE.Mesh(new THREE.TorusGeometry(R, 0.16, 10, 96), mat);
+        giro.add(toro);
+        disco.geometry?.dispose(); disco.geometry = new THREE.CircleGeometry(R, 64);
+        Rprev = R;
+      }
+      grupo.position.copy(v3(o.props.c));
+      orientar(giro, o.props.n);
+      // la manija queda en un punto fijo del borde (no gira con la espira)
+      const b = basePerpendicular(o.props.n);
+      desfase.set(b.u[0], b.u[1], b.u[2]).multiplyScalar(R);
+      manija.position.copy(desfase);
+      et.position.copy(desfase).add(new THREE.Vector3(0, 0, 0.6));
+      this.colocarFlechas();
+    },
+    colocarFlechas() {
+      flechas.forEach((f, i) => {
+        const a = (2 * Math.PI * (i + 0.25)) / 4;
+        f.position.set(R * Math.cos(a), R * Math.sin(a), 0);
+        const t = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(signo >= 0 ? 1 : -1);
+        f.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), t);
+        f.visible = signo !== 0;
+      });
+    },
+    /** Corriente inducida: brillo según |i| y flechas en su sentido (positivo: regla de la mano derecha con n). */
+    fijarCorriente(i, imax, texto) {
+      const s = Math.abs(i) > imax * 1e-3 ? Math.sign(i) : 0;
+      if (s !== signo) { signo = s; this.colocarFlechas(); }
+      mat.emissiveIntensity = imax > 0 ? Math.min(1, Math.abs(i) / imax) * 0.9 : 0;
+      et.element.textContent = `${obj.id}: ${texto}`;
+    },
+    seleccionar(s) { manija.scale.setScalar(s ? 1.3 : 1); },
+    destruir() { toro?.geometry.dispose(); disco.geometry?.dispose(); geoF.dispose(); matF.dispose(); mat.dispose(); manija.geometry.dispose(); et.element.remove(); },
+  };
+}
+
+// ───────────── B: partícula cargada con su estela ─────────────
+function vistaParticula(obj) {
+  const grupo = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.3, emissiveIntensity: 0.5 });
+  const bola = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14), mat);
+  const inicio = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.6 }));
+  const flechaV = new Flecha(0x16a34a, 0.8);
+  const et = etiquetaNombre(obj.id);
+  et.position.set(0.3, 0, 0.35);
+  grupo.add(inicio, flechaV, et);
+  const estela = new Estela(600, 0xfbbf24);
+  const movil = new THREE.Group();
+  movil.add(bola);
+  return {
+    grupo, extra: [estela, movil],
+    actualizar(o) {
+      const { q } = cargaYMasa(o);
+      const c = colorCarga(q);
+      mat.color.set(c); mat.emissive.set(c); inicio.material.color.set(c);
+      grupo.position.copy(v3(o.props.p));
+      const v = o.props.v, m = Math.hypot(...v);
+      flechaV.fijar(null, { x: v[0], y: v[1], z: v[2] }, m > 0 ? 2 : 0);
+      if (!this.enVuelo) { movil.position.copy(grupo.position); estela.limpiar(); }
+    },
+    /** Posición actual (m) y estela, cuando las partículas están en vuelo. */
+    fijarEstado(x, puntos) {
+      this.enVuelo = true;
+      movil.position.set(x[0] * CM, x[1] * CM, x[2] * CM);
+      estela.limpiar();
+      for (const p of puntos) estela.agregar(p[0] * CM, p[1] * CM, p[2] * CM);
+    },
+    reiniciar(o) { this.enVuelo = false; this.actualizar(o); },
+    seleccionar(s) { mat.emissiveIntensity = s ? 1 : 0.5; },
+    destruir() { bola.geometry.dispose(); mat.dispose(); inicio.geometry.dispose(); inicio.material.dispose(); flechaV.dispose(); estela.dispose(); et.element.remove(); },
+  };
+}
+
 export const VISTAS = {
+  faraday: vistaFaraday, particula: vistaParticula,
   hilo: vistaHilo, espira: vistaEspira, solenoide: vistaSolenoide, bobina: vistaBobina, iman: vistaIman, brujula: vistaBrujula, ampere: vistaAmpere,
   carga: vistaCarga, segmento: vistaSegmento, anillo: vistaAnillo, sonda: vistaSonda, gaussiana: vistaGaussiana,
   disco: vistaDisco, plano: vistaPlano, esfera: vistaEsfera, cilindro: vistaCilindro, voltimetro: vistaVoltimetro, corte: vistaCorte,

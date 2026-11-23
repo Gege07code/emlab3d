@@ -21,6 +21,8 @@ function colorMuestra(o) {
   if (['hilo', 'espira', 'solenoide', 'bobina'].includes(o.tipo)) return '#b87333';
   if (o.tipo === 'iman') return '#dc2626';
   if (o.tipo === 'ampere') return '#16a34a';
+  if (o.tipo === 'faraday') return '#0d9488';
+  if (o.tipo === 'particula') return tema.color(o.props.especie === 'electron' || (o.props.especie === 'bolita' && o.props.q < 0) ? '#4d8bff' : '#ff4d5e');
   return tema.css('--tinta-2');
 }
 
@@ -29,6 +31,7 @@ const GRUPOS = [
   ['Instrumentos', (d) => d.instrumento],
   ['Leyes vivas', (d) => d.ley],
   ['Visualización', (d) => d.vista],
+  ['Dinámica', (d) => d.dinamica],
 ];
 
 /** Panel de objetos: una fila por objeto, agrupadas. */
@@ -127,6 +130,7 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       ${MENU('Distribuciones', [['segmento', 'Línea de carga', 'segmento con λ uniforme'], ['anillo', 'Anillo', 'λ uniforme'], ['disco', 'Disco', 'σ uniforme'], ['plano', 'Plano', 'rectángulo con σ uniforme'], ['esfera', 'Esfera', 'Q en el volumen o la superficie'], ['cilindro', 'Cilindro', 'σ en la superficie lateral']])}
       ${MENU('Corrientes', [['hilo', 'Hilo recto', 'con corriente (vuelve lejos)'], ['espira', 'Espira', 'circular o rectangular'], ['solenoide', 'Solenoide', 'hélice de N vueltas'], ['iman', 'Imán', 'cilíndrico, Br = 1,2 T'], ['bobina-mano', 'Bobina a mano', 'dibújala con el ratón']])}
       ${MENU('Instrumentos', [['sonda', 'Sonda E/B/V', 'mide E, B y V en un punto'], ['brujula', 'Brújula', 'se orienta con B'], ['brujulas', 'Rejilla de brújulas', '9 × 9 en el piso'], ['voltimetro', 'Voltímetro', 'V_AB entre dos puntas'], ['corte', 'Plano de corte', 'mapa de V o |E| con isolíneas']])}
+      ${MENU('Dinámica', [['particula-e', 'Electrón', 'se lanza con v₀ = 2×10⁶ m/s'], ['particula-p', 'Protón', 'se lanza con v₀ = 2×10⁵ m/s'], ['faraday', 'Espira de Faraday', 'mide Φ y ε = −dΦ/dt'], ['lanzar', '▶ Lanzar partículas', 'o detenerlas y volver a empezar']])}
       ${MENU('Leyes', [['gauss-esfera', 'Gauss: esfera', 'flujo frente a carga encerrada'], ['gauss-cubo', 'Gauss: cubo', 'flujo frente a carga encerrada'], ['ampere', 'Lazo de Ampère', 'circulación de B frente a corriente enlazada']])}
       <span class="lab-sep"></span>
       ${B('deshacer', '↶', 'Deshacer (Ctrl+Z)')}${B('rehacer', '↷', 'Rehacer (Ctrl+Y)')}
@@ -204,6 +208,9 @@ export function crearBarras(hud, doc, { alCrear, acciones, aviso }) {
       brujula: () => doc.crear('brujula', { p: [libre[0] + 0.04, libre[1], 0] }),
       brujulas: () => doc.crear('brujula', { rejilla: '9', tam: 0.2, p: [0, 0, 0] }),
       ampere: () => doc.crear('ampere', { c: libre }),
+      'particula-e': () => doc.crear('particula', { especie: 'electron', p: [-0.08, libre[1], 0.01], v: [2e6, 0, 0] }),
+      'particula-p': () => doc.crear('particula', { especie: 'proton', p: [-0.08, libre[1], 0.01], v: [2e5, 0, 0] }),
+      faraday: () => doc.crear('faraday', { c: [libre[0], libre[1], 0.06] }),
     }[a];
     if (!crear) return;
     const o = crear();
