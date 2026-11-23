@@ -165,51 +165,63 @@ function construirArbol() {
 }
 
 // ── Página de inicio ─────────────────────────────────────
-function construirInicio() {
-  const ecs = [
-    '\\nabla\\cdot\\vec D=\\rho_v',
-    '\\nabla\\cdot\\vec B=0',
-    '\\nabla\\times\\vec E=-\\dfrac{\\partial\\vec B}{\\partial t}',
-    '\\nabla\\times\\vec H=\\vec J+\\dfrac{\\partial\\vec D}{\\partial t}',
-  ];
-  const filasEscenas = experimentos.map((e) => {
-    const ej = ejercicios.filter((x) => x.escena === e.id).map((x) => `<a href="#${rutaEj(x)}"><code>${x.id}</code></a>`).join(' ');
-    return `<tr><td class="t-ico">${ICONOS[e.icono ?? e.id] ?? ''}</td><td><a href="#${e.id}">${e.corto}</a><br><span>${e.subtitulo}</span></td><td class="t-tema">${e.tema}</td><td>${ej || '—'}</td></tr>`;
-  }).join('');
-  const filasEj = ejercicios.map((e) => {
-    const esc = ESCENAS.find((s) => s.id === e.escena);
-    return `<tr><td><a href="#${rutaEj(e)}"><code>${e.id}</code></a></td><td>${tituloCortoEj(e)}<br><span style="color:var(--tinta-3);font-size:12px">${origenEj(e)}</span></td><td class="t-tema">${esc?.corto ?? ''}</td></tr>`;
-  }).join('');
-  $('#portada').innerHTML = `
-    <div class="inicio">
-      <div class="i-caja">
-        <div class="i-cab">
-          <p class="i-sobre">Proyecto final · ELT 220 Electromagnetismo · USFX · Gestión 2/2026</p>
-          <h1>EMLab 3D · Laboratorio virtual de electromagnetismo</h1>
-          <p>Laboratorio tridimensional de electromagnetismo en tres partes: un <b>laboratorio libre</b> donde armas tu propio experimento, <b>experimentos temáticos</b> de cada tema del curso y los <b>ejercicios de la materia</b> resueltos paso a paso. Todo se calcula en unidades SI y cada resultado se compara con una verificación numérica independiente.</p>
-          <div class="i-acciones"><a class="boton prim" href="#lab">Abrir el laboratorio libre</a><a class="boton" href="#${experimentos[0].id}">Experimentos temáticos</a><a class="boton" href="#${rutaEj(ejercicios[0])}">Ejercicios de la materia</a></div>
-        </div>
-        <div class="i-sec"><h2>1 · Laboratorio libre</h2>
-          <table class="tabla"><tbody><tr><td class="t-ico">${ICONOS.lab}</td><td><a href="#lab">Campos E y B</a><br><span>Cargas, líneas, anillos, discos, planos, esferas y cilindros de carga; hilos, espiras, solenoides, imanes y bobinas dibujadas a mano, todo arrastrable en 3D. Sondas, voltímetro, brújulas, plano de corte y equipotenciales 3D. Leyes vivas: Gauss (∯E·dA y ∯B·dA) y Ampère (∮B·dl). Barra de comandos, deshacer y rehacer, experimento compartible por enlace.</span></td></tr><tr><td class="t-ico">${ICONOS.ondas ?? ''}</td><td><a href="#ondas2d">Ondas (FDTD)</a><br><span>Ecuaciones de Maxwell resueltas en el tiempo en la GPU (método de Yee): fuentes, conductores y dieléctricos que se pintan con el ratón; doble rendija, refracción, guía de onda, reflector parabólico, jaula de Faraday y barrido de haz.</span></td></tr></tbody></table>
-        </div>
-        <div class="i-sec"><h2>2 · Experimentos temáticos (${experimentos.length})</h2>
-          <table class="tabla"><thead><tr><th class="t-ico"></th><th>Escena</th><th class="t-tema">Tema del programa</th><th>Ejercicios</th></tr></thead><tbody>${filasEscenas}</tbody></table>
-        </div>
-        <div class="i-sec"><h2>3 · Ejercicios de la materia (${ejercicios.length})</h2>
-          <table class="tabla"><thead><tr><th>Código</th><th>Ejercicio</th><th class="t-tema">Escena</th></tr></thead><tbody>${filasEj}</tbody></table>
-        </div>
-      </div>
-      <aside class="i-caja i-lado">
-        <div class="i-sec"><h2>Proyecto</h2><dl>
-          <div><dt>Universidad</dt><dd>Universidad Mayor, Real y Pontificia de San Francisco Xavier de Chuquisaca</dd></div>
-          <div><dt>Asignatura</dt><dd>ELT 220 Electromagnetismo</dd></div>
-          <div><dt>Docente</dt><dd>Ing. Alberto Flores Burgos</dd></div>
-          <div><dt>Integrantes</dt><dd>${INTEGRANTES.join('<br>')}</dd></div>
-        </dl></div>
-        <div class="i-sec"><h2>Ecuaciones de Maxwell</h2><div class="ecuaciones">${ecs.map((x) => `<div>${formula(x, false)}</div>`).join('')}</div></div>
-        <div class="i-sec"><h2>Uso</h2><p style="margin:0;color:var(--tinta-2)">Arrastra con el ratón para girar la vista, con el botón derecho para desplazarla y usa la rueda para acercarte. Las cargas y la sonda se arrastran directamente. <kbd>F1</kbd> muestra los atajos de teclado.</p></div>
-      </aside>
-    </div>`;
+// Una sola pregunta con tres caminos (como la página de inicio de COMSOL o la pantalla de inicio de
+// PhET). De fondo, la escena «inicio»: un dipolo con sus líneas de campo, calculado en vivo.
+// «#temas» y «#ejercicios» muestran la lista correspondiente sobre el mismo fondo.
+function construirInicio(vista = 'inicio') {
+  const p = $('#portada');
+  p.dataset.vista = vista;
+  if (vista === 'temas') {
+    const grupos = GRUPOS.filter((g) => g.id !== 'lab').map((g) => {
+      const items = experimentos.filter((e) => e.grupo === g.id);
+      if (!items.length) return '';
+      return `<h3>${g.titulo}</h3><ul class="p-lista">${items.map((e) => {
+        const ej = ejercicios.filter((x) => x.escena === e.id).map((x) => `<a class="p-cod" href="#${rutaEj(x)}">${x.id}</a>`).join('');
+        return `<li><a class="p-nombre" href="#${e.id}">${e.corto}</a><span class="p-desc">${e.tema}</span>${ej ? `<span class="p-ejs">${ej}</span>` : ''}</li>`;
+      }).join('')}</ul>`;
+    }).join('');
+    p.innerHTML = `<div class="p2"><a class="p-volver" href="#inicio">← Inicio</a>
+      <h1>Ver un tema de la materia</h1>
+      <p class="p-sub">Una escena armada por tema del programa de ELT 220. Cada una tiene sus controles, sus gráficas y el cálculo con el formato del cuaderno.</p>
+      ${grupos}</div>`;
+    return;
+  }
+  if (vista === 'ejercicios') {
+    const orden = ['Práctica 1', 'Práctica 2', '2.º parcial'];
+    const grupos = orden.map((o) => {
+      const items = ejercicios.filter((e) => origenEj(e).startsWith(o.split(' ')[0] === '2.º' ? '2.º' : o));
+      if (!items.length) return '';
+      return `<h3>${o}</h3><ul class="p-lista">${items.map((e) => {
+        const esc = ESCENAS.find((s) => s.id === e.escena);
+        return `<li><a class="p-cod" href="#${rutaEj(e)}">${e.id}</a><a class="p-nombre" href="#${rutaEj(e)}">${tituloCortoEj(e)}</a><span class="p-desc">escena: ${esc?.corto ?? ''}</span></li>`;
+      }).join('')}</ul>`;
+    }).join('');
+    p.innerHTML = `<div class="p2"><a class="p-volver" href="#inicio">← Inicio</a>
+      <h1>Resolver un ejercicio</h1>
+      <p class="p-sub">Los ejercicios de las prácticas y del parcial con los datos del cuaderno. En cada uno, el botón «Resolver paso a paso en 3D» (o la tecla N) recorre la solución.</p>
+      ${grupos}</div>`;
+    return;
+  }
+  p.innerHTML = `<div class="p1">
+      <p class="p-sobre">ELT 220 Electromagnetismo · USFX · Gestión 2/2026</p>
+      <h1>EMLab 3D</h1>
+      <p class="p-lema">Laboratorio de electromagnetismo en 3D</p>
+      <h2>¿Qué quieres hacer?</h2>
+      <a class="opcion" href="#lab">
+        <span class="op-tit">Experimentar libremente</span>
+        <span class="op-txt">Pon cargas, corrientes e imanes donde quieras y mide E, B y V. Gauss, Ampère y Faraday se comprueban en vivo.</span>
+      </a>
+      <a class="opcion" href="#temas">
+        <span class="op-tit">Ver un tema de la materia</span>
+        <span class="op-txt">Una escena por tema del programa: Coulomb, Gauss, Biot–Savart, circuitos magnéticos, Faraday, Poynting, líneas, ondas y TMS.</span>
+      </a>
+      <a class="opcion" href="#ejercicios">
+        <span class="op-tit">Resolver un ejercicio</span>
+        <span class="op-txt">Los ${ejercicios.length} ejercicios de las prácticas 1 y 2 y del 2.º parcial, resueltos paso a paso en 3D.</span>
+      </a>
+      <p class="p-nota">¿Primera vez? En «Experimentar libremente» está <b>Aprende con el laboratorio</b>: tres actividades cortas que te dicen qué hacer y comprueban que lo hiciste.</p>
+    </div>
+    <footer class="p-pie">Proyecto final · Docente: Ing. Alberto Flores Burgos · ${INTEGRANTES.join(' · ')}</footer>`;
 }
 
 // ── Diálogos ─────────────────────────────────────────────
@@ -272,7 +284,9 @@ function enrutar() {
   let id = location.hash.replace('#', '') || 'inicio';
   let opciones = {};
   const marcar = (clave) => document.querySelectorAll('.arbol .a-item').forEach((a) => a.classList.toggle('activa', a.dataset.id === clave));
-  if (id.startsWith('lab=')) {
+  // páginas de la portada: la pregunta inicial, la lista de temas y la de ejercicios
+  if (id === 'inicio' || id === 'temas' || id === 'ejercicios') { construirInicio(id); marcar(id); id = 'inicio'; }
+  else if (id.startsWith('lab=')) {
     // enlace compartido: #lab=<experimento comprimido>
     opciones = { codigo: id.slice(4) };
     id = 'lab';
