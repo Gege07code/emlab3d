@@ -8,7 +8,8 @@ import { tema } from './nucleo/tema.js';
 import { ESCENAS, GRUPOS, EJERCICIOS } from './escenas/indice.js';
 import { AYUDA_COMANDOS } from './lab/comandos.js';
 import { ICONOS, HERR } from './nucleo/iconos.js';
-import { formula } from './nucleo/ui.js';
+import { crearMiniaturas } from './visual/miniaturas.js';
+import { CASOS } from './escenas/inicio.js';
 import { etiquetaEj, cortoEj } from './escenas/ejercicios.js';
 
 const $ = (s) => document.querySelector(s);
@@ -165,20 +166,15 @@ function construirArbol() {
 }
 
 // ── Página de inicio ─────────────────────────────────────
-// Una hoja a la izquierda (como una lámina: título, tres caminos numerados igual que el árbol y un
-// cajetín con las cuatro ecuaciones de Maxwell, cada una enlazada a la escena que la muestra) y, de
-// fondo, la escena «inicio»: un dipolo calculado en vivo, con su pie de figura.
+// La escena «inicio» ocupa toda la pantalla y se toca ahí mismo (cargas, imán y espira se arrastran).
+// Encima, solo el título, los botones de los cuatro casos de fondo (con su barra de tiempo) y tres
+// tarjetas abajo, cada una con su miniatura 3D que se anima al pasar el ratón.
 // «#temas» y «#ejercicios» muestran la lista correspondiente sobre el mismo fondo.
-const MAXWELL = [
-  ['\\nabla\\cdot\\mathbf D=\\rho_v', 'Gauss', 'gauss'],
-  ['\\nabla\\cdot\\mathbf B=0', 'sin monopolos', 'magnetostatica'],
-  ['\\nabla\\times\\mathbf E=-\\dfrac{\\partial\\mathbf B}{\\partial t}', 'Faraday', 'induccion'],
-  ['\\nabla\\times\\mathbf H=\\mathbf J+\\dfrac{\\partial\\mathbf D}{\\partial t}', 'Ampère–Maxwell', 'ondas'],
-];
-
+let miniaturas = null;
 function construirInicio(vista = 'inicio') {
   const p = $('#portada');
   p.dataset.vista = vista;
+  miniaturas?.destruir(); miniaturas = null;
   if (vista === 'temas') {
     const grupos = GRUPOS.filter((g) => g.id !== 'lab').map((g) => {
       const items = experimentos.filter((e) => e.grupo === g.id);
@@ -204,22 +200,23 @@ function construirInicio(vista = 'inicio') {
       }).join('')}</ol></div>`;
     return;
   }
-  const ecuaciones = MAXWELL.map(([f, nombre, id]) => `<a class="mx" href="#${id}" title="Abrir la escena: ${ESCENAS.find((e) => e.id === id)?.corto ?? ''}">${formula(f, false)}<span>${nombre}</span></a>`).join('');
-  p.innerHTML = `<div class="p1">
-      <div class="p1-cab">
-        <p class="p-sobre">ELT 220 · Electromagnetismo · USFX</p>
-        <h1>EMLab 3D</h1>
-        <p class="p-lema">Los campos del curso, calculados en vivo y en 3D.</p>
-      </div>
-      <nav class="caminos" aria-label="Por dónde empezar">
-        <a class="camino" href="#lab"><span class="c-num">1</span><span class="c-cuerpo"><b>Laboratorio libre</b><span>Pon cargas, corrientes e imanes donde quieras y mide E, B y V. Gauss, Ampère y Faraday se comprueban mientras mueves las cosas.</span></span></a>
-        <a class="camino" href="#temas"><span class="c-num">2</span><span class="c-cuerpo"><b>Temas de la materia</b><span>${experimentos.length} escenas, una por tema: de Coulomb y Gauss a líneas de transmisión, ondas y estimulación magnética.</span></span></a>
-        <a class="camino" href="#ejercicios"><span class="c-num">3</span><span class="c-cuerpo"><b>Ejercicios de la asignatura</b><span>Los ${ejercicios.length} ejercicios de la asignatura, resueltos paso a paso en 3D.</span></span></a>
-      </nav>
-      <p class="p-nota">¿Primera vez? Entra al 1 y abre <b>Aprende con el laboratorio</b>: tres actividades cortas que revisan lo que hiciste.</p>
-      <div class="cajetin" aria-label="Ecuaciones de Maxwell">${ecuaciones}</div>
-    </div>
-    <p class="p-fig"><b>Fig.</b> Dipolo eléctrico, q = ±4 nC separadas 6,4 cm. Las líneas de E se integran con RK4 en tu navegador; los puntos avanzan en el sentido del campo.</p>`;
+  p.innerHTML = `<header class="pt-cab">
+      <h1>EMLab 3D</h1>
+      <p>Electromagnetismo en vivo · ELT 220 · USFX</p>
+    </header>
+    <div class="pt-casos" role="group" aria-label="Qué se ve de fondo">${CASOS.map((c) => `<button type="button" class="pt-caso" data-caso="${c.id}">${c.nombre}<i></i></button>`).join('')}</div>
+    <p class="pt-nota" aria-live="polite"></p>
+    <p class="pt-saltar">Clic para saltar la animación</p>
+    <nav class="pt-tarjetas" aria-label="Por dónde empezar">
+      <a class="pt-tarjeta" href="#lab"><canvas aria-hidden="true"></canvas><span class="pt-texto"><span class="pt-num">1</span><b>Laboratorio libre</b><span>Pon cargas, corrientes e imanes donde quieras y mide E, B y V. Gauss, Ampère y Faraday se comprueban en vivo.</span></span></a>
+      <a class="pt-tarjeta" href="#temas"><canvas aria-hidden="true"></canvas><span class="pt-texto"><span class="pt-num">2</span><b>Temas de la materia</b><span>${experimentos.length} escenas, una por tema del programa: de Coulomb a la inducción, las ondas y la estimulación magnética.</span></span></a>
+      <a class="pt-tarjeta" href="#ejercicios"><canvas aria-hidden="true"></canvas><span class="pt-texto"><span class="pt-num">3</span><b>Ejercicios de la asignatura</b><span>Los ${ejercicios.length} ejercicios de la asignatura, resueltos paso a paso en 3D.</span></span></a>
+    </nav>`;
+  p.querySelectorAll('.pt-caso').forEach((b) => b.addEventListener('click', () => document.dispatchEvent(new CustomEvent('portada:caso', { detail: b.dataset.caso }))));
+  // un clic en cualquier parte que no sea un botón o una tarjeta salta la animación de entrada
+  p.addEventListener('pointerdown', (e) => { if (!e.target.closest('a, button')) document.dispatchEvent(new Event('portada:saltar')); });
+  const tarjetas = [...p.querySelectorAll('.pt-tarjeta')];
+  miniaturas = crearMiniaturas(tarjetas.map((t) => t.querySelector('canvas')), tarjetas);
 }
 
 // ── Diálogos ─────────────────────────────────────────────
@@ -269,7 +266,25 @@ app.alCargar = (def, opciones) => {
   $('.e-escena').textContent = def.id === 'inicio' ? '' : `${def.grupo === 'lab' ? 'Laboratorio libre · ' : ''}${def.corto}${ej ? ` · ${etiquetaEj(ej)}` : ''}`;
 };
 
+document.addEventListener('portada:estado', (e) => {
+  const p = $('#portada');
+  if (p.dataset.vista !== 'inicio') return;
+  const { id, progreso, intro } = e.detail;
+  p.classList.toggle('en-intro', intro);
+  for (const b of p.querySelectorAll('.pt-caso')) {
+    const activo = b.dataset.caso === id;
+    b.classList.toggle('activo', activo);
+    b.setAttribute('aria-pressed', activo);
+    b.querySelector('i').style.transform = `scaleX(${activo ? progreso : 0})`;
+  }
+  const nota = CASOS.find((c) => c.id === id)?.nota ?? '';
+  const n = p.querySelector('.pt-nota');
+  if (n && n.textContent !== nota) n.textContent = nota;
+});
+
 tema.alCambiar(() => {
+  // las miniaturas leen los colores del tema al crearse
+  if (document.body.classList.contains('en-portada') && $('#portada').dataset.vista === 'inicio') construirInicio('inicio');
   document.querySelectorAll('[data-accion="tema-claro"]').forEach((b) => b.classList.toggle('marcado', tema.claro));
   document.querySelectorAll('[data-accion="tema-oscuro"]').forEach((b) => b.classList.toggle('marcado', !tema.claro));
 });
