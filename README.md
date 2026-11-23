@@ -19,6 +19,7 @@ Docente: Ing. Alberto Flores Burgos.
 
 | Escena | Tema del programa | Ejercicios |
 |---|---|---|
+| **Laboratorio libre · electrostática** | 1–2 · El usuario arma su experimento: cargas, líneas y anillos de carga, sondas y superficie gaussiana viva | — |
 | Cargas y campo eléctrico | 1–3 · Coulomb, campo, potencial | P1-1 |
 | Ley de Gauss | 2 · Distribuciones continuas | P1-3, P1-4 |
 | Precipitador electrostático | 3 · Efecto corona | P1-2 |

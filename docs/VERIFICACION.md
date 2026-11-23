@@ -26,3 +26,13 @@ Fuente: dossier del proyecto (prácticas 1 y 2 y segundo parcial, resueltos en e
 ## Pruebas del motor (además de los ejercicios)
 
 Hilo, espira, solenoide y Helmholtz frente a sus fórmulas; ∮A·dl frente a ∫B·dA; integrador de Boris (radio de giro y conservación de |v|). Todas tienen errores menores a 0,1 %.
+
+## Laboratorio libre (fase A1a)
+
+| Qué | Método independiente | Resultado | Prueba automática |
+|---|---|---|---|
+| E y V de un segmento finito (fórmula cerrada) | Suma de 40 000 cargas puntuales; hilo de 1 km frente a 2kλ/ρ | error < 10⁻⁷ % | ✔ `laboratorio.test.mjs` |
+| E y V de un anillo (integrales elípticas por AGM) | Suma de 40 000 cargas; fórmula del eje kQz/(R² + z²)^{3/2} | error < 10⁻¹² % | ✔ `laboratorio.test.mjs` |
+| Ley de Gauss viva (esfera y cubo) | Flujo por cuadratura de Gauss–Legendre frente a Q_enc/ε₀ con Q_enc calculada por geometría (arco exacto del anillo, recorte de segmentos) | error < 10⁻¹⁰ % (con fuentes cortadas por la superficie, < 0,01 %) | ✔ `laboratorio.test.mjs` |
+| Sonda E/V | E = −∇V por diferencias centradas del potencial | error < 0,001 % | en la escena |
+| Documento, comandos y enlace | Deshacer/rehacer, ida y vuelta JSON y URL, analizador con coma decimal y unidades | 29 casos | ✔ `comandos.test.mjs` |
