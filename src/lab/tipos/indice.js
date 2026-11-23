@@ -14,5 +14,12 @@ import esfera from './esfera.js';
 import cilindro from './cilindro.js';
 import voltimetro from './voltimetro.js';
 import corte from './corte.js';
+import hilo from './hilo.js';
+import espira from './espira.js';
+import solenoide from './solenoide.js';
+import bobina from './bobina.js';
+import iman from './iman.js';
+import brujula from './brujula.js';
+import ampere from './ampere.js';
 
-export const TIPOS = Object.fromEntries([carga, segmento, anillo, disco, plano, esfera, cilindro, sonda, voltimetro, gaussiana, corte].map((t) => [t.tipo, t]));
+export const TIPOS = Object.fromEntries([carga, segmento, anillo, disco, plano, esfera, cilindro, sonda, voltimetro, gaussiana, corte, hilo, espira, solenoide, bobina, iman, brujula, ampere].map((t) => [t.tipo, t]));

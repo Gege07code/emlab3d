@@ -141,6 +141,16 @@ export class Documento {
     return out;
   }
 
+  /** Circuitos (SI) de los objetos visibles que llevan corriente: hilos, espiras, solenoides, imanes… */
+  circuitos() {
+    const out = [];
+    for (const o of this.objetos) {
+      const def = TIPOS[o.tipo];
+      if (o.visible && def.circuitos) out.push(...def.circuitos(o).map((c) => ({ ...c, id: o.id })));
+    }
+    return out;
+  }
+
   // ───── Serialización ─────
   aDatos() { return { formato: 'emlab3d-lab', version: 1, objetos: copia(this.objetos) }; }
 

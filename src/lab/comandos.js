@@ -21,7 +21,9 @@ const normal = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // ───── Unidades ─────
 const LONG = { m: 1, cm: 0.01, mm: 1e-3, km: 1e3, um: 1e-6, 'µm': 1e-6 };
 const CARGA = { c: 1, mc: 1e-3, uc: 1e-6, 'µc': 1e-6, nc: 1e-9, pc: 1e-12 };
-const CLASE_DE_UNIDAD = { cm: 'longitud', nC: 'carga', 'nC/m': 'densidad', 'nC/m²': 'densidadSup', '': 'numero' };
+const CLASE_DE_UNIDAD = { cm: 'longitud', nC: 'carga', 'nC/m': 'densidad', 'nC/m²': 'densidadSup', A: 'corriente', T: 'campoB', '': 'numero' };
+const CORRIENTE = { a: 1, ma: 1e-3, ka: 1e3 };
+const CAMPO_B = { t: 1, mt: 1e-3, ut: 1e-6, 'µt': 1e-6, g: 1e-4 };
 
 /** Convierte valor + unidad escrita a SI según la clase de magnitud esperada. */
 function aSI(valor, unidad, clase) {
@@ -43,6 +45,20 @@ function aSI(valor, unidad, clase) {
     const [num, den] = ul.split('/');
     if (num in CARGA && den in LONG) return (valor * CARGA[num]) / LONG[den];
     throw new Error(`Unidad de densidad lineal desconocida: «${unidad}» (usa nC/m o µC/m)`);
+  }
+  if (clase === 'corriente') {
+    if (!u) return valor;
+    if (ul in CORRIENTE) return valor * CORRIENTE[ul];
+    throw new Error(`Unidad de corriente desconocida: «${unidad}» (usa A, mA o kA)`);
+  }
+  if (clase === 'campoB') {
+    if (!u) return valor;
+    if (ul in CAMPO_B) return valor * CAMPO_B[ul];
+    throw new Error(`Unidad de campo magnético desconocida: «${unidad}» (usa T o mT)`);
+  }
+  if (clase === 'entero') {
+    if (u || !Number.isInteger(valor) || valor < 1) throw new Error(`Se esperaba un número entero positivo y se encontró «${String(valor).replace(".", ",")}${unidad ? ' ' + unidad : ''}»`);
+    return valor;
   }
   if (clase === 'densidadSup') {
     if (!u) return valor * 1e-9;
@@ -109,19 +125,31 @@ const ARGS = {
   cilindro: [['c', 'punto'], ['R', 'longitud'], ['L', 'longitud'], ['sigma', 'densidadSup'], ['n', 'direccion']],
   voltimetro: [['a', 'punto'], ['b', 'punto']],
   corte: [['plano', 'orientacion'], ['c', 'punto'], ['magnitud', 'magnitud'], ['tam', 'longitud']],
+  hilo: [['a', 'punto'], ['b', 'punto'], ['I', 'corriente']],
+  espira: [['c', 'punto'], ['R', 'longitud'], ['I', 'corriente'], ['n', 'direccion']],
+  solenoide: [['c', 'punto'], ['R', 'longitud'], ['L', 'longitud'], ['N', 'entero'], ['I', 'corriente'], ['n', 'direccion']],
+  iman: [['c', 'punto'], ['R', 'longitud'], ['L', 'longitud'], ['Br', 'campoB'], ['n', 'direccion']],
+  brujula: [['p', 'punto'], ['rejilla', 'rejilla'], ['tam', 'longitud']],
+  ampere: [['forma', 'formaLazo'], ['c', 'punto'], ['R', 'longitud'], ['n', 'direccion']],
+  bobina: [['I', 'corriente']],
 };
 /** Valores permitidos de las propiedades que son opciones (sin tildes y en minúsculas). */
 const OPCIONES = {
   forma: { esfera: 'esfera', cubo: 'cubo' },
   reparto: { superficie: 'superficie', superficial: 'superficie', cascaron: 'superficie', volumen: 'volumen', volumetrica: 'volumen' },
   orientacion: { xy: 'xy', xz: 'xz', yz: 'yz', horizontal: 'xy' },
-  magnitud: { v: 'V', potencial: 'V', e: 'E', campo: 'E', '|e|': 'E' },
+  magnitud: { v: 'V', potencial: 'V', e: 'E', campo: 'E', '|e|': 'E', b: 'B', '|b|': 'B' },
+  formaEspira: { circular: 'circular', circulo: 'circular', rectangular: 'rectangular', rectangulo: 'rectangular' },
+  formaLazo: { circulo: 'circulo', circular: 'circulo', rectangulo: 'rectangulo', rectangular: 'rectangulo' },
+  rejilla: { 1: '1', 5: '5', 9: '9', una: '1' },
 };
 const ALIAS = { λ: 'lambda', σ: 'sigma', pos: 'p', posicion: 'p', centro: 'c', r: 'R', radio: 'R', lado: 'tam', normal: 'n', eje: 'n', largo: 'L', ancho: 'a', alto: 'b', carga: 'Q' };
 const COMANDO_A_TIPO = Object.fromEntries(Object.values(TIPOS).map((t) => [normal(t.comando), t.tipo]));
 COMANDO_A_TIPO.linea = 'segmento';
 COMANDO_A_TIPO.superficiegaussiana = 'gaussiana';
 COMANDO_A_TIPO.mapa = 'corte';
+COMANDO_A_TIPO.brujulas = 'brujula';
+COMANDO_A_TIPO.lazo = 'ampere';
 
 /** Clase de magnitud de una propiedad según su descriptor (unidad mostrada). */
 function claseDeProp(desc) {
@@ -232,6 +260,15 @@ export function ejecutarComando(doc, linea) {
     if (!RE_ID.test(nombre)) throw new Error(`Nombre inválido «${nombre}»: usa letras y números, empezando con letra`);
     if (doc.obtener(nombre)) throw new Error(`Ya existe un objeto llamado ${nombre}`);
   }
+  // la bobina recibe una lista de puntos (al menos 3) y, al final, la corriente
+  if (tipo === 'bobina') {
+    const puntos = args.filter((a) => a.trim().startsWith('(')).map((a) => leerValor(a, 'punto', doc));
+    const resto = args.filter((a) => !a.trim().startsWith('('));
+    if (puntos.length < 3) throw new Error('Una bobina necesita al menos 3 puntos: Bobina((x; y; z); (x; y; z); (x; y; z); I)');
+    const obj = doc.crear('bobina', { puntos, ...(resto.length ? { I: leerValor(resto[0], 'corriente', doc) } : {}) }, nombre ?? null);
+    doc.agregar(obj);
+    return { mensaje: `${obj.id} creado`, id: obj.id };
+  }
   const obj = doc.crear(tipo, leerArgumentos(tipo, args, doc), nombre ?? null);
   doc.agregar(obj);
   return { mensaje: `${obj.id} creado`, id: obj.id };
@@ -246,7 +283,14 @@ export const AYUDA_COMANDOS = [
   ['Plano(centro; a; b; σ; normal)', 'Rectángulo de carga a × b. Ej.: Plano((0; 0; -3); 10 cm; 10 cm; 200)'],
   ['Esfera(centro; R; Q; reparto)', 'Esfera con Q en su superficie o volumen. Ej.: Esfera((0; 0; 0); 3 cm; 5 nC; volumen)'],
   ['Cilindro(centro; R; L; σ; eje)', 'Superficie lateral cargada. Ej.: Cilindro((0; 0; 0); 2 cm; 10 cm; 200; (1; 0; 0))'],
-  ['Sonda((x; y; z))', 'Mide E y V en un punto'],
+  ['Hilo(A; B; I)', 'Hilo recto con corriente (vuelve lejos). Ej.: Hilo((0; 0; -15); (0; 0; 15); 5 A)'],
+  ['Espira(centro; R; I; normal)', 'Espira circular. Ej.: Espira((0; 0; 0); 4 cm; 5 A; (0; 0; 1))'],
+  ['Solenoide(centro; R; L; N; I; eje)', 'Hélice de N vueltas. Ej.: Solenoide((0; 0; 0); 2 cm; 10 cm; 30; 2 A)'],
+  ['Iman(centro; R; L; Br; sentido)', 'Imán cilíndrico. Ej.: Iman((0; 0; 0); 1 cm; 4 cm; 1,2 T; (1; 0; 0))'],
+  ['Bobina(P1; P2; P3…; I)', 'Poligonal cerrada (o dibújala con el ratón: Instrumentos → Bobina a mano)'],
+  ['Brujula(P; rejilla; lado)', 'Brújula o rejilla de 5 × 5 o 9 × 9. Ej.: Brujula((0; 0; 0); 9; 20 cm)'],
+  ['Ampere(forma; centro; R; normal)', 'Lazo de Ampère vivo. Ej.: Ampere(circulo; (0; 0; 0); 3 cm; (0; 0; 1))'],
+  ['Sonda((x; y; z))', 'Mide E, B y V en un punto'],
   ['Voltimetro(A; B)', 'Mide V_A − V_B. Ej.: Voltimetro(q1; (5; 0; 0))'],
   ['Corte(xy|xz|yz; centro; V|E; tamaño)', 'Mapa de V o |E| en un plano. Ej.: Corte(xz; (0; 0; 0); E)'],
   ['Gauss(forma; centro; tamaño)', 'Superficie gaussiana viva. Ej.: Gauss(esfera; q1; 3 cm)'],
