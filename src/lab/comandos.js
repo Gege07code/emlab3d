@@ -1,0 +1,230 @@
+// Barra de comandos del laboratorio (al estilo de GeoGebra en español).
+//
+//   q1 = Carga(2 nC; (1; 0; 0) cm)          crea (o nombra) un objeto
+//   Segmento((-4; 0; 0); (4; 0; 0); 20 nC/m)
+//   Anillo((0; 0; 0); 4 cm; 20 nC/m)        argumentos por posición…
+//   Anillo(R = 3 cm; λ = 10 nC/m)           …o por nombre
+//   Sonda((6; -3; 0))   Gauss(esfera; q1; 3 cm)   Gauss(cubo; (0; 0; 0); 10 cm)
+//   q1.q = -2 nC        A1.R = 5 cm         cambia una propiedad
+//   Mover(q1; (2; 0; 0))   Borrar(q1)   Deshacer()   Rehacer()   Nuevo()
+//
+// Reglas: los argumentos se separan con «;», el decimal puede ser coma o punto (2,5 = 2.5) y las
+// coordenadas de un vector se separan con «;» (o con «, » seguida de espacio). Sin unidad se
+// entienden cm (longitudes), nC (cargas) y nC/m (densidades). En lugar de un punto se puede
+// escribir el nombre de un objeto (su posición).
+// No depende del navegador: se prueba con Node (pruebas/comandos.test.mjs).
+
+import { TIPOS } from './tipos/indice.js';
+
+const normal = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// ───── Unidades ─────
+const LONG = { m: 1, cm: 0.01, mm: 1e-3, km: 1e3, um: 1e-6, 'µm': 1e-6 };
+const CARGA = { c: 1, mc: 1e-3, uc: 1e-6, 'µc': 1e-6, nc: 1e-9, pc: 1e-12 };
+const CLASE_DE_UNIDAD = { cm: 'longitud', nC: 'carga', 'nC/m': 'densidad', '': 'numero' };
+
+/** Convierte valor + unidad escrita a SI según la clase de magnitud esperada. */
+function aSI(valor, unidad, clase) {
+  const u = unidad.trim().replace(/\s+/g, '');
+  const ul = u.toLowerCase();
+  if (clase === 'numero') { if (u) throw new Error(`«${unidad}» sobra: aquí va un número sin unidad`); return valor; }
+  if (clase === 'longitud') {
+    if (!u) return valor * 0.01;
+    if (ul in LONG) return valor * LONG[ul];
+    throw new Error(`Unidad de longitud desconocida: «${unidad}» (usa m, cm o mm)`);
+  }
+  if (clase === 'carga') {
+    if (!u) return valor * 1e-9;
+    if (ul in CARGA) return valor * CARGA[ul];
+    throw new Error(`Unidad de carga desconocida: «${unidad}» (usa C, µC, nC o pC)`);
+  }
+  if (clase === 'densidad') {
+    if (!u) return valor * 1e-9;
+    const [num, den] = ul.split('/');
+    if (num in CARGA && den in LONG) return (valor * CARGA[num]) / LONG[den];
+    throw new Error(`Unidad de densidad lineal desconocida: «${unidad}» (usa nC/m o µC/m)`);
+  }
+  throw new Error(`Clase de magnitud desconocida: ${clase}`);
+}
+
+// ───── Análisis léxico mínimo ─────
+
+/** Divide por «;» al nivel exterior (respetando paréntesis). */
+function dividir(texto) {
+  const partes = [];
+  let nivel = 0, actual = '';
+  for (const ch of texto) {
+    if (ch === '(') nivel++;
+    if (ch === ')') nivel--;
+    if (nivel < 0) throw new Error('Hay un «)» de más');
+    if (ch === ';' && nivel === 0) { partes.push(actual.trim()); actual = ''; } else actual += ch;
+  }
+  if (nivel !== 0) throw new Error('Falta cerrar un paréntesis');
+  if (actual.trim() || partes.length) partes.push(actual.trim());
+  return partes.filter((p, i) => p !== '' || i < partes.length - 1);
+}
+
+const RE_NUM = /^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?)\s*(.*)$/;
+
+/** Escalar con unidad opcional → SI. */
+export function leerEscalar(texto, clase) {
+  const m = RE_NUM.exec(texto.trim());
+  if (!m) throw new Error(`Se esperaba un número y se encontró «${texto}»`);
+  return aSI(Number(m[1].replace(',', '.')), m[2], clase);
+}
+
+/** Vector «(x; y; z) unidad» → SI. */
+function leerVector(texto, clase) {
+  const t = texto.trim();
+  const cierre = t.lastIndexOf(')');
+  if (t[0] !== '(' || cierre < 0) throw new Error(`Se esperaba un punto como (x; y; z) y se encontró «${texto}»`);
+  const dentro = t.slice(1, cierre), unidad = t.slice(cierre + 1).trim();
+  let comps = dentro.includes(';') ? dentro.split(';') : dentro.split(/,\s+/);
+  comps = comps.map((c) => c.trim());
+  if (comps.length !== 3) throw new Error(`Un punto necesita 3 coordenadas separadas con «;»: «${texto}»`);
+  return comps.map((c) => {
+    const m = RE_NUM.exec(c);
+    if (!m) throw new Error(`Coordenada inválida: «${c}»`);
+    return aSI(Number(m[1].replace(',', '.')), m[2] || unidad, clase);
+  });
+}
+
+// ───── Comandos de creación: orden de los argumentos y clase de cada uno ─────
+const ARGS = {
+  carga: [['q', 'carga'], ['p', 'punto']],
+  segmento: [['a', 'punto'], ['b', 'punto'], ['lambda', 'densidad']],
+  anillo: [['c', 'punto'], ['R', 'longitud'], ['lambda', 'densidad'], ['n', 'direccion']],
+  sonda: [['p', 'punto']],
+  gaussiana: [['forma', 'forma'], ['c', 'punto'], ['tam', 'longitud']],
+};
+const ALIAS = { λ: 'lambda', l: 'lambda', pos: 'p', posicion: 'p', centro: 'c', r: 'R', radio: 'R', lado: 'tam', normal: 'n', eje: 'n' };
+const COMANDO_A_TIPO = Object.fromEntries(Object.values(TIPOS).map((t) => [normal(t.comando), t.tipo]));
+COMANDO_A_TIPO.linea = 'segmento';
+COMANDO_A_TIPO.superficiegaussiana = 'gaussiana';
+
+/** Clase de magnitud de una propiedad según su descriptor (unidad mostrada). */
+function claseDeProp(desc) {
+  if (desc.opciones) return 'forma';
+  if (desc.vector) return desc.unidad === 'cm' ? 'punto' : 'direccion';
+  return CLASE_DE_UNIDAD[desc.unidad] ?? 'numero';
+}
+
+function leerValor(texto, clase, doc) {
+  const t = texto.trim();
+  if (clase === 'punto') {
+    if (t[0] !== '(') {
+      const ref = doc.obtener(t);
+      if (!ref) throw new Error(`No existe el objeto «${t}»`);
+      return [...TIPOS[ref.tipo].posicion(ref)];
+    }
+    return leerVector(t, 'longitud');
+  }
+  if (clase === 'direccion') {
+    const v = leerVector(t, 'numero');
+    if (Math.hypot(...v) === 0) throw new Error('La dirección no puede ser (0; 0; 0)');
+    return v;
+  }
+  if (clase === 'forma') {
+    const f = normal(t);
+    if (f !== 'esfera' && f !== 'cubo') throw new Error(`Forma desconocida «${t}» (usa esfera o cubo)`);
+    return f;
+  }
+  const v = leerEscalar(t, clase);
+  if (clase === 'longitud' && v <= 0) throw new Error('Una longitud debe ser positiva');
+  return v;
+}
+
+/** Asigna argumentos (posicionales o con nombre) a propiedades de un tipo. */
+function leerArgumentos(tipo, args, doc) {
+  const esquema = ARGS[tipo];
+  const props = {};
+  let pos = 0;
+  for (const a of args) {
+    const m = /^([A-Za-zλ][\wλ]*)\s*=\s*(.+)$/s.exec(a);
+    if (m && !a.startsWith('(')) {
+      let clave = m[1];
+      clave = ALIAS[normal(clave)] ?? ALIAS[clave] ?? clave;
+      const e = esquema.find(([k]) => k === clave);
+      if (!e) throw new Error(`«${m[1]}» no es un argumento de ${TIPOS[tipo].comando}`);
+      props[clave] = leerValor(m[2], e[1], doc);
+    } else {
+      if (pos >= esquema.length) throw new Error(`${TIPOS[tipo].comando} recibe como máximo ${esquema.length} argumentos`);
+      const [clave, clase] = esquema[pos++];
+      props[clave] = leerValor(a, clase, doc);
+    }
+  }
+  return props;
+}
+
+const RE_ID = /^[A-Za-zÁÉÍÓÚáéíóúñÑ][\wÁÉÍÓÚáéíóúñÑ]*$/;
+
+/**
+ * Ejecuta una línea de la barra de comandos sobre el documento.
+ * Devuelve { mensaje, id? } o lanza un Error con un mensaje en español.
+ */
+export function ejecutarComando(doc, linea) {
+  const texto = linea.trim();
+  if (!texto) throw new Error('Escribe un comando, por ejemplo: Carga(2 nC; (1; 0; 0) cm)');
+
+  // a) propiedad: q1.q = -2 nC
+  let m = /^([A-Za-z]\w*)\.([A-Za-zλ]\w*)\s*=\s*(.+)$/s.exec(texto);
+  if (m) {
+    const obj = doc.obtener(m[1]);
+    if (!obj) throw new Error(`No existe el objeto «${m[1]}»`);
+    const clave = ALIAS[normal(m[2])] ?? m[2];
+    const desc = TIPOS[obj.tipo].props.find((p) => p.clave === clave);
+    if (!desc) throw new Error(`${m[1]} no tiene la propiedad «${m[2]}» (tiene: ${TIPOS[obj.tipo].props.map((p) => p.clave).join(', ')})`);
+    const v = leerValor(m[3], claseDeProp(desc), doc);
+    doc.modificar(obj.id, { [clave]: v });
+    return { mensaje: `${obj.id}.${clave} actualizado`, id: obj.id };
+  }
+
+  // b) asignación opcional + llamada: [nombre =] Funcion(args)
+  m = /^(?:([^\s=()]+)\s*=\s*)?([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s*\((.*)\)\s*$/s.exec(texto);
+  if (!m) throw new Error('No entendí el comando. Ejemplos: Carga(2 nC; (1; 0; 0) cm) · q1.q = -3 nC · Borrar(q1)');
+  const [, nombre, funcion, interior] = m;
+  const f = normal(funcion);
+  const args = interior.trim() ? dividir(interior) : [];
+
+  if (f === 'borrar' || f === 'eliminar') {
+    if (args.length !== 1) throw new Error('Uso: Borrar(nombre)');
+    if (!doc.obtener(args[0])) throw new Error(`No existe el objeto «${args[0]}»`);
+    doc.quitar(args[0]);
+    return { mensaje: `${args[0]} borrado` };
+  }
+  if (f === 'mover') {
+    if (args.length !== 2) throw new Error('Uso: Mover(nombre; (x; y; z))');
+    const obj = doc.obtener(args[0]);
+    if (!obj) throw new Error(`No existe el objeto «${args[0]}»`);
+    const def = TIPOS[obj.tipo];
+    const destino = leerValor(args[1], 'punto', doc), origen = def.posicion(obj);
+    doc.modificar(obj.id, def.desplazar(obj, destino.map((v, i) => v - origen[i])));
+    return { mensaje: `${obj.id} movido`, id: obj.id };
+  }
+  if (f === 'deshacer') return { mensaje: doc.deshacer() ? 'Deshecho' : 'No hay nada que deshacer' };
+  if (f === 'rehacer') return { mensaje: doc.rehacer() ? 'Rehecho' : 'No hay nada que rehacer' };
+  if (f === 'nuevo' || f === 'limpiar') { doc.reemplazar([], 'Nuevo'); return { mensaje: 'Experimento vacío' }; }
+
+  const tipo = COMANDO_A_TIPO[f];
+  if (!tipo) throw new Error(`Comando desconocido «${funcion}». Disponibles: ${Object.values(TIPOS).map((t) => t.comando).join(', ')}, Mover, Borrar, Deshacer, Rehacer, Nuevo`);
+  if (nombre !== undefined) {
+    if (!RE_ID.test(nombre)) throw new Error(`Nombre inválido «${nombre}»: usa letras y números, empezando con letra`);
+    if (doc.obtener(nombre)) throw new Error(`Ya existe un objeto llamado ${nombre}`);
+  }
+  const obj = doc.crear(tipo, leerArgumentos(tipo, args, doc), nombre ?? null);
+  doc.agregar(obj);
+  return { mensaje: `${obj.id} creado`, id: obj.id };
+}
+
+/** Lista de comandos para la ayuda y el autocompletado. */
+export const AYUDA_COMANDOS = [
+  ['Carga(q; (x; y; z))', 'Carga puntual. Ej.: q1 = Carga(2 nC; (1; 0; 0) cm)'],
+  ['Segmento(A; B; λ)', 'Línea de carga finita. Ej.: Segmento((-4; 0; 0); (4; 0; 0); 20 nC/m)'],
+  ['Anillo(centro; R; λ; normal)', 'Anillo de carga. Ej.: Anillo((0; 0; 0); 4 cm; 20 nC/m; (0; 0; 1))'],
+  ['Sonda((x; y; z))', 'Mide E y V en un punto'],
+  ['Gauss(forma; centro; tamaño)', 'Superficie gaussiana viva. Ej.: Gauss(esfera; q1; 3 cm)'],
+  ['nombre.propiedad = valor', 'Cambia una propiedad. Ej.: q1.q = -3 nC · A1.R = 5 cm'],
+  ['Mover(nombre; (x; y; z))', 'Lleva un objeto a un punto'],
+  ['Borrar(nombre)', 'Borra un objeto'],
+  ['Deshacer() · Rehacer() · Nuevo()', 'También con Ctrl+Z y Ctrl+Y'],
+];

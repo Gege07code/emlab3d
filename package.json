@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/preparar-fuentes.mjs && vite build",
-    "prueba": "node pruebas/fisica.test.mjs && node pruebas/circuitos.test.mjs && node pruebas/formato.test.mjs && node pruebas/lineas.test.mjs"
+    "prueba": "node pruebas/fisica.test.mjs && node pruebas/circuitos.test.mjs && node pruebas/formato.test.mjs && node pruebas/lineas.test.mjs && node pruebas/laboratorio.test.mjs && node pruebas/comandos.test.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",
