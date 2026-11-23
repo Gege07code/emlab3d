@@ -113,7 +113,7 @@ export const fuentePuntual = (i, j, { frec = 1 / 20, amplitud = 1, fase = 0, for
 /** Línea de fuentes en la columna i (onda plana que viaja en ±x), de j0 a j1. */
 export const fuenteLinea = (i, j0, j1, op = {}) => {
   const f = fuentePuntual(0, 0, op);
-  f.celdas = []; f.soloX = true;
+  f.celdas = []; f.soloX = true; f.linea = [i, j0, j1];   // la GPU la recibe como línea
   for (let j = j0; j <= j1; j++) f.celdas.push([i, j]);
   return f;
 };

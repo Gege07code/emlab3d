@@ -45,6 +45,11 @@ Hilo, espira, solenoide y Helmholtz frente a sus fórmulas; ∮A·dl frente a �
 | Inductancia mutua | Neumann frente a la fórmula de Maxwell para dos espiras coaxiales; reciprocidad M₁₂ = M₂₁ | 7×10⁻⁵ % (Maxwell); 0,01–0,04 % (reciprocidad) | ✔ `induccion.test.mjs` |
 | FEM de una espira que gira | −dΦ/dt frente a NBAω sen ωt dentro de un solenoide largo | 0,2 % (el campo no es perfectamente uniforme) | ✔ `induccion.test.mjs` |
 | Partículas (Boris) | Radio de ciclotrón mv/(qB) en un solenoide; |v| constante en B puro; energía de dos protones que se repelen | 0,004 %; 10⁻¹³ %; 0,006 % | ✔ `induccion.test.mjs` |
+| FDTD 2D (fase C): velocidad | Pulso plano: tiempo entre dos sondas | c exacta (resolución de medio paso) | ✔ `ondas.test.mjs` |
+| FDTD: capa absorbente PML | Onda plana a incidencia normal y pulso de una fuente puntual | \|Γ\| = 5×10⁻⁶; energía que queda < 10⁻⁸ % | ✔ `ondas.test.mjs` |
+| FDTD: reflexión y transmisión | Conductor Γ = −1; dieléctrico n = 2: Γ = −1/3, τ = 2/3, R + T = 1 (por energía, insensible a la dispersión) | 0,08 %; < 1 % (dispersión numérica dentro del dieléctrico) | ✔ `ondas.test.mjs` |
+| FDTD en la GPU | Misma simulación en la GPU (shaders) y en la CPU (la versión probada) | máx \|ΔEz\| ≈ 5×10⁻⁸ en 65 536 celdas | en la escena |
+| Doble rendija | Primer máximo lateral en ⟨Ez²⟩ frente a L·tan(arcsen λ/d) | ~2 % (pantalla a 6,6 λ: campo cercano) | en la escena |
 | Voltímetro de dos puntas | V(A) − V(B) frente a −∫E·dl (Gauss–Legendre, 200 nodos) | error < 0,001 % | en la escena |
 | Sonda E/V | E = −∇V por diferencias centradas del potencial | error < 0,001 % | en la escena |
 | Documento, comandos y enlace | Deshacer/rehacer, ida y vuelta JSON y URL, analizador con coma decimal y unidades | 29 casos | ✔ `comandos.test.mjs` |

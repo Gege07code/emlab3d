@@ -20,6 +20,7 @@ Docente: Ing. Alberto Flores Burgos.
 | Escena | Tema del programa | Ejercicios |
 |---|---|---|
 | **Laboratorio libre · campos E y B** | 1–3 · El usuario arma su experimento: cargas y distribuciones, corrientes e imanes, sondas, brújulas, voltímetro, plano de corte, equipotenciales 3D y leyes vivas de Gauss y Ampère | — |
+| **Laboratorio de ondas · FDTD 2D** | 6–7 · Maxwell en el tiempo (Yee) en la GPU: interferencia, difracción, refracción, guías, reflectores y antenas | — |
 | Cargas y campo eléctrico | 1–3 · Coulomb, campo, potencial | P1-1 |
 | Ley de Gauss | 2 · Distribuciones continuas | P1-3, P1-4 |
 | Precipitador electrostático | 3 · Efecto corona | P1-2 |
