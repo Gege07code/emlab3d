@@ -49,7 +49,7 @@ npm run prueba   # pruebas numéricas del motor físico
 npm run build    # genera dist/index.html
 ```
 
-La arquitectura, las reglas de calidad y el estilo están en **`CLAUDE.md`**. Lo que falta está en **`docs/HOJA_DE_RUTA.md`** y los valores de referencia en **`docs/VERIFICACION.md`**.
+Lo que falta está en **`docs/HOJA_DE_RUTA.md`** y los valores de referencia en **`docs/VERIFICACION.md`**.
 
 ## Tecnología
 

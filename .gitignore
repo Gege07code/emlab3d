@@ -5,3 +5,7 @@ Thumbs.db
 *.log
 .vite/
 capturas/
+
+# Guías y configuración locales del asistente (no se publican)
+CLAUDE.md
+.claude/
